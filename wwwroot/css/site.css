@@ -1,7 +1,7 @@
 :root {
   --ink: #20243a; --muted: #85899d; --line: #eceef4; --surface: #fff;
   --canvas: #f7f8fc; --primary: #635bff; --primary-dark: #5148e5;
-  --font-body: "DM Sans", sans-serif; --font-display: "Manrope", sans-serif;
+  --font-body: "Be Vietnam Pro", Arial, sans-serif; --font-display: "Be Vietnam Pro", Arial, sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var(--font-body); font-size: 14px; }
@@ -12,12 +12,9 @@ button { color: inherit; }
 .brand { display: flex; align-items: center; gap: 10px; margin: 0 0 28px 8px; color: var(--ink); text-decoration: none; font: 800 24px var(--font-display); letter-spacing: -1.3px; }
 .brand-mark { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 10px; background: var(--primary); color: #fff; font-size: 18px; }
 .brand-period { color: var(--primary); }
-.workspace-switcher { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 11px; background: #fff; text-align: left; }
-.workspace-avatar { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 9px; background: #fff1e9; color: #dc7643; font-weight: 700; }
-.workspace-copy, .profile-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.workspace-copy strong, .profile-copy strong { overflow: hidden; color: #34384e; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.workspace-copy small, .profile-copy small { color: var(--muted); font-size: 11px; }
-.workspace-switcher > i { color: #9da0b1; font-size: 13px; }
+.profile-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.profile-copy strong { overflow: hidden; color: #34384e; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.profile-copy small { color: var(--muted); font-size: 11px; }
 .sidebar-label { display: flex; justify-content: space-between; align-items: center; margin: 29px 9px 10px; color: #a0a3b2; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
 .side-nav { display: grid; gap: 4px; }
 .side-nav .nav-link { display: flex; align-items: center; gap: 12px; padding: 10px 11px; border: 0; border-radius: 8px; background: transparent; color: #767b90; text-align: left; font-size: 13px; font-weight: 600; transition: .18s ease; }
@@ -169,4 +166,62 @@ h1, h2, h3, h4 { color: var(--ink); font-family: var(--font-display); }
   .stats-grid { gap: 8px; }.stat-card { min-height: 108px; padding: 11px; }.stat-value { font-size: 21px; }.stat-top { font-size: 10px; }
   .page-heading { flex-direction: column; }.heading-actions { align-self: stretch; }.heading-actions .btn { flex: 1; }
   .search-box { width: 125px; }.report-bars { gap: 5px; }.report-bar { width: 8px; }
+}
+
+body { font-size: 16px; }
+.sidebar-label { font-size: 11px; }
+.side-nav .nav-link { font-size: 14px; }
+.profile-copy strong { font-size: 14px; }
+.profile-copy small { font-size: 12px; }
+.project-link { font-size: 14px; }
+.upgrade-card strong { font-size: 14px; }
+.upgrade-card p { font-size: 13px; }
+.upgrade-button { font-size: 13px; }
+.breadcrumbs { font-size: 14px; }
+.search-box input { font-size: 13px; }
+.page-heading p { font-size: 15px; }
+.eyebrow { font-size: 12px; }
+.btn { font-size: 14px; }
+.date-pill { font-size: 13px; }
+.stat-top { font-size: 13px; }
+.stat-foot { font-size: 12px; }
+.panel-title { font-size: 16px; }
+.panel-subtitle { font-size: 12px; }
+.text-link { font-size: 12px; }
+.sprint-meta { font-size: 12px; }
+.chart-legend { font-size: 11px; }
+.chart-labels { font-size: 11px; }
+.summary-item small { font-size: 12px; }
+.summary-item .summary-note { font-size: 12px; }
+.activity-copy { font-size: 13px; }
+.activity-copy time { font-size: 11px; }
+.project-card-name { font-size: 14px; }
+.project-progress-label { font-size: 11px; }
+.project-card-footer { font-size: 11px; }
+.board-info { font-size: 13px; }
+.column-heading { font-size: 14px; }
+.column-limit { font-size: 11px; }
+.task-type { font-size: 12px; }
+.task-id { font-size: 11px; }
+.task-title { font-size: 13px; }
+.task-tag { font-size: 11px; }
+.task-due, .task-assignee { font-size: 12px; }
+.review-note { font-size: 13px; }
+.backlog-table th { font-size: 11px; }
+.backlog-table td, .backlog-task-name { font-size: 13px; }
+.priority-label { font-size: 12px; }
+.filter-select { font-size: 13px; }
+.report-labels { font-size: 11px; }
+.report-stat span { font-size: 12px; }
+.report-stat strong { font-size: 14px; }
+.app-footer { font-size: 12px; }
+.form-label, .form-control, .form-select { font-size: 14px; }
+.form-hint { font-size: 12px; }
+.toast { font-size: 14px; }
+
+@media (max-width: 650px) {
+  .side-nav .nav-link, .project-link { font-size: 14px; }
+  .page-heading p { font-size: 14px; }
+  .task-title { font-size: 13px; }
+  .review-note { font-size: 12px; }
 }

@@ -1,96 +1,161 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f8fc">
-  <title>Aligno — Team workspace</title>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Aligno giúp nhóm của bạn kết nối dự án, con người và mục tiêu trong một không gian làm việc rõ ràng.">
+  <title>Aligno — Cùng nhau tiến xa hơn</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="/css/site.css" rel="stylesheet">
+  <link href="/css/landing.css" rel="stylesheet">
 </head>
-<body>
-  <div class="app-shell">
-    <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#" aria-label="Aligno home">
+<body class="landing-page">
+  <header class="landing-header">
+    <nav class="navbar navbar-expand-lg container landing-nav" aria-label="Điều hướng chính">
+      <a class="landing-brand" href="/" aria-label="Trang chủ Aligno">
         <span class="brand-mark"><i class="bi bi-intersect"></i></span>
         <span>aligno<span class="brand-period">.</span></span>
       </a>
-      <button class="workspace-switcher">
-        <span class="workspace-avatar">N</span>
-        <span class="workspace-copy"><strong>Northstar Studio</strong><small>Free workspace</small></span>
-        <i class="bi bi-chevron-expand"></i>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#landing-nav" aria-controls="landing-nav" aria-expanded="false" aria-label="Mở hoặc đóng menu">
+        <span class="navbar-toggler-icon"></span>
       </button>
-      <div class="sidebar-label">WORKSPACE</div>
-      <nav class="side-nav" aria-label="Main navigation">
-        <button class="nav-link active" data-view="overview"><i class="bi bi-grid-1x2"></i><span>Overview</span></button>
-        <button class="nav-link" data-view="my-tasks"><i class="bi bi-check2-square"></i><span>My tasks</span><span class="nav-count" id="my-task-count">0</span></button>
-        <button class="nav-link" data-view="board"><i class="bi bi-kanban"></i><span>Board</span></button>
-        <button class="nav-link" data-view="backlog"><i class="bi bi-list-task"></i><span>Backlog</span></button>
-        <button class="nav-link" data-view="reports"><i class="bi bi-bar-chart-line"></i><span>Reports</span></button>
-      </nav>
-      <div class="sidebar-label projects-label">YOUR PROJECTS <button class="icon-button" aria-label="Add project"><i class="bi bi-plus-lg"></i></button></div>
-      <button class="project-link"><span class="project-dot dot-violet"></span>Product launch <span class="project-menu">•••</span></button>
-      <button class="project-link"><span class="project-dot dot-blue"></span>Website refresh</button>
-      <button class="project-link"><span class="project-dot dot-orange"></span>Mobile app</button>
-      <div class="sidebar-bottom">
-        <div class="upgrade-card">
-          <div class="upgrade-icon"><i class="bi bi-stars"></i></div>
-          <strong>Make room for big ideas</strong>
-          <p>Bring your whole team together with Aligno Pro.</p>
-          <button class="btn btn-sm upgrade-button">Explore plans <i class="bi bi-arrow-up-right"></i></button>
+      <div class="collapse navbar-collapse" id="landing-nav">
+        <ul class="navbar-nav mx-auto">
+          <li class="nav-item"><a class="nav-link" href="#product">Sản phẩm</a></li>
+          <li class="nav-item"><a class="nav-link" href="#features">Tính năng</a></li>
+          <li class="nav-item"><a class="nav-link" href="#how-it-works">Cách hoạt động</a></li>
+          <li class="nav-item"><a class="nav-link" href="#pricing">Bảng giá</a></li>
+        </ul>
+        <div class="nav-actions">
+          <a class="login-link" href="/app/">Đăng nhập</a>
+          <a class="btn btn-primary nav-cta" href="/app/">Mở không gian làm việc <i class="bi bi-arrow-up-right ms-1"></i></a>
         </div>
-        <button class="profile-button">
-          <span class="avatar avatar-user">JD</span>
-          <span class="profile-copy"><strong>Jordan Davis</strong><small>Project manager</small></span>
-          <i class="bi bi-three-dots"></i>
-        </button>
       </div>
-    </aside>
-    <main class="main-area">
-      <header class="topbar">
-        <button class="mobile-menu icon-button" id="mobile-menu" aria-label="Open menu"><i class="bi bi-list"></i></button>
-        <div class="breadcrumbs"><span>Northstar Studio</span><i class="bi bi-chevron-right"></i><strong id="breadcrumb-current">Overview</strong></div>
-        <div class="topbar-actions">
-          <label class="search-box"><i class="bi bi-search"></i><input id="global-search" type="search" placeholder="Search anything..." aria-label="Search tasks"><kbd>⌘ K</kbd></label>
-          <button class="icon-button help-button" aria-label="Help"><i class="bi bi-question-circle"></i></button>
-          <button class="icon-button notification-button" aria-label="Notifications"><i class="bi bi-bell"></i><span></span></button>
-          <span class="avatar avatar-user top-avatar">JD</span>
-        </div>
-      </header>
-      <div class="content-wrap">
-        <section id="view-content" aria-live="polite"></section>
-        <footer class="app-footer"><span>Made for teams that move forward.</span><span>Aligno <span id="current-year"></span> <i class="bi bi-heart-fill"></i></span></footer>
-      </div>
-    </main>
-  </div>
-  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
-  <div class="modal fade" id="task-modal" tabindex="-1" aria-labelledby="task-modal-title" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <form class="modal-content task-form" id="task-form">
-        <div class="modal-header"><div><span class="eyebrow">PRODUCT LAUNCH</span><h2 class="modal-title" id="task-modal-title">Create a task</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-        <div class="modal-body">
-          <label class="form-label" for="task-title">Task name</label>
-          <input class="form-control form-control-lg" id="task-title" maxlength="100" placeholder="What needs to get done?" required>
-          <div class="row g-3 mt-1">
-            <div class="col-6"><label class="form-label" for="task-priority">Priority</label><select class="form-select" id="task-priority"><option>Medium</option><option>Low</option><option>High</option><option>Urgent</option></select></div>
-            <div class="col-6"><label class="form-label" for="task-assignee">Assignee</label><select class="form-select" id="task-assignee"><option>Jordan Davis</option><option>Alex Morgan</option><option>Sam Rivera</option><option>Taylor Kim</option></select></div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero-section" id="product">
+      <div class="hero-glow hero-glow-one"></div>
+      <div class="hero-glow hero-glow-two"></div>
+      <div class="container hero-container">
+        <div class="hero-copy">
+          <div class="hero-kicker"><span class="kicker-spark"><i class="bi bi-stars"></i></span> Cách làm việc gọn gàng hơn cho cả nhóm</div>
+          <h1>Cùng nhau<br><span>tiến xa hơn.</span></h1>
+          <p class="hero-description">Dự án càng lớn, phối hợp càng khó. Aligno đưa mọi người, ưu tiên và kế hoạch về chung một không gian rõ ràng.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" href="/app/">Bắt đầu ngay <i class="bi bi-arrow-right ms-2"></i></a>
+            <a class="watch-link" href="#how-it-works"><span class="play-icon"><i class="bi bi-play-fill"></i></span>Xem cách hoạt động</a>
           </div>
-          <div class="form-hint"><i class="bi bi-info-circle"></i> New tasks start in <strong>To do</strong>. Team members submit work for review before it can be marked done.</div>
+          <div class="hero-proof">
+            <div class="proof-avatars"><span class="avatar avatar-user">JD</span><span class="avatar avatar-a">AM</span><span class="avatar avatar-b">SR</span><span class="avatar avatar-c">TK</span></div>
+            <div><div class="proof-stars">★★★★★</div><span>Dành cho những đội ngũ tạo nên điều tuyệt vời</span></div>
+          </div>
         </div>
-        <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary px-4">Create task <i class="bi bi-arrow-right ms-1"></i></button></div>
-      </form>
-    </div>
-  </div>
-  <div class="toast-container position-fixed bottom-0 end-0 p-3">
-    <div class="toast align-items-center border-0" id="app-toast" role="status" aria-live="polite" aria-atomic="true">
-      <div class="d-flex"><div class="toast-body"><i class="bi bi-check-circle-fill me-2"></i><span id="toast-message"></span></div><button type="button" class="btn-close btn-close-white me-3 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>
-    </div>
-  </div>
+
+        <div class="hero-art" aria-label="Bản xem trước không gian làm việc Aligno">
+          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+          <div class="floating-note note-top"><span class="note-icon note-icon-green"><i class="bi bi-check2"></i></span><span><strong>Đã đạt cột mốc</strong><small>Dự án ra mắt đang đúng tiến độ</small></span></div>
+          <div class="floating-note note-bottom"><span class="note-icon note-icon-purple"><i class="bi bi-lightning-charge"></i></span><span><strong>Tốc độ nhóm</strong><small>Tăng 18% trong đợt này <i class="bi bi-arrow-up-right"></i></small></span></div>
+          <div class="workspace-preview">
+            <div class="preview-sidebar">
+              <span class="preview-logo"><i class="bi bi-intersect"></i></span>
+              <span class="preview-side-icon selected"><i class="bi bi-grid-1x2-fill"></i></span>
+              <span class="preview-side-icon"><i class="bi bi-kanban"></i></span>
+              <span class="preview-side-icon"><i class="bi bi-list-task"></i></span>
+              <span class="preview-side-icon"><i class="bi bi-bar-chart-line"></i></span>
+              <span class="preview-side-spacer"></span><span class="preview-user">JD</span>
+            </div>
+            <div class="preview-main">
+              <div class="preview-topbar"><span>Studio Northstar <i class="bi bi-chevron-right"></i> <strong>Tổng quan</strong></span><div><i class="bi bi-search"></i><span class="preview-top-avatar">JD</span></div></div>
+              <div class="preview-content">
+                <div class="preview-welcome"><div><small>THỨ HAI, NGÀY 16 THÁNG 3</small><h2>Cả nhóm cùng nhịp.</h2><p>Mỗi bước tiến nhỏ đều đáng giá.</p></div><span class="preview-add"><i class="bi bi-plus-lg"></i> Tạo việc</span></div>
+                <div class="preview-stats">
+                  <div class="preview-stat"><span class="preview-stat-icon lavender"><i class="bi bi-check2-square"></i></span><small>Đang mở</small><strong>24</strong><em>↑ 12%</em></div>
+                  <div class="preview-stat"><span class="preview-stat-icon sky"><i class="bi bi-arrow-repeat"></i></span><small>Đang làm</small><strong>08</strong><em>Đúng tiến độ</em></div>
+                  <div class="preview-stat"><span class="preview-stat-icon mint"><i class="bi bi-check2-circle"></i></span><small>Hoàn tất</small><strong>16</strong><em>↑ 8%</em></div>
+                </div>
+                <div class="preview-lower">
+                  <div class="preview-chart-card">
+                    <div class="preview-card-heading"><span><strong>Tiến độ sprint</strong><small>Sprint 04 · Ra mắt sản phẩm</small></span><span class="preview-days"><i></i> Còn 8 ngày</span></div>
+                    <div class="preview-chart-legend"><span><i></i>Đã hoàn thành</span><span><i></i>Lý tưởng</span></div>
+                    <svg class="preview-chart" viewBox="0 0 420 125" preserveAspectRatio="none" role="img" aria-label="Biểu đồ tiến độ sprint">
+                      <defs><linearGradient id="preview-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#7168f3" stop-opacity=".2"/><stop offset="100%" stop-color="#7168f3" stop-opacity="0"/></linearGradient></defs>
+                      <path d="M5 18L415 105" fill="none" stroke="#d7d8e2" stroke-width="2" stroke-dasharray="5 6"/>
+                      <path d="M5 20C45 25 61 39 96 42S155 55 185 63S250 68 278 77S337 90 365 94S394 103 415 106V125H5Z" fill="url(#preview-fill)"/>
+                      <path d="M5 20C45 25 61 39 96 42S155 55 185 63S250 68 278 77S337 90 365 94S394 103 415 106" fill="none" stroke="#7168f3" stroke-width="3" stroke-linecap="round"/>
+                      <path d="M0 42H420M0 83H420" stroke="#f0f1f5" stroke-width="1"/>
+                    </svg>
+                    <div class="preview-chart-dates"><span>10/03</span><span>13/03</span><span>16/03</span><span>19/03</span><span>22/03</span></div>
+                  </div>
+                  <div class="preview-activity-card"><strong>Hoạt động nhóm</strong>
+                    <div class="preview-activity"><span class="mini-avatar mini-a">AM</span><span><b>Alex</b> chuyển trạng thái<small>12 phút trước</small></span></div>
+                    <div class="preview-activity"><span class="mini-avatar mini-b">SR</span><span><b>Sam</b> đã bình luận<small>48 phút trước</small></span></div>
+                    <div class="preview-activity"><span class="mini-avatar mini-c">TK</span><span><b>Taylor</b> hoàn thành việc<small>2 giờ trước</small></span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="hero-art-caption"><span class="caption-dot"></span> Một không gian. Cả đội ngũ.</div>
+        </div>
+      </div>
+      <div class="hero-bottom container"><span>Bớt cập nhật thủ công, thêm thời gian sáng tạo.</span><a href="#features">Khám phá tính năng <i class="bi bi-arrow-down"></i></a></div>
+    </section>
+
+    <section class="trust-section">
+      <div class="container trust-inner"><p>THÀNH QUẢ TỐT ĐẸP ĐẾN TỪ SỰ ĐỒNG HÀNH</p><div class="trust-logos"><span><i class="bi bi-triangle"></i> vertex</span><span><i class="bi bi-circle-half"></i> goodday</span><span><i class="bi bi-stars"></i> orbit</span><span><i class="bi bi-boxes"></i> StudioNorth</span><span><i class="bi bi-record-circle"></i> collectivo</span></div></div>
+    </section>
+
+    <section class="features-section section-pad" id="features">
+      <div class="container">
+        <div class="section-intro"><span class="section-kicker">MỌI THỨ ĐÚNG NƠI, ĐÚNG LÚC</span><h2>Rõ mục tiêu lớn.<br><span>Nhẹ nhàng việc mỗi ngày.</span></h2><p>Luôn nhìn thấy điều quan trọng và giảm bớt việc lặt vặt. Aligno giúp cả nhóm tập trung vào công việc thật sự tạo ra giá trị.</p></div>
+        <div class="feature-grid">
+          <article class="feature-card feature-card-large">
+            <div class="feature-card-copy"><span class="feature-icon purple-feature"><i class="bi bi-kanban"></i></span><h3>Theo dõi công việc trực quan</h3><p>Bảng công việc giúp bạn biết việc nào đang chạy, việc nào đang chờ và ai cần thêm hỗ trợ.</p><a href="/app/">Khám phá bảng công việc <i class="bi bi-arrow-right"></i></a></div>
+            <div class="feature-board" aria-hidden="true"><div class="feature-column"><span><i></i> Cần làm <b>2</b></span><div class="feature-task"><small>ALG-24</small><strong>Lên luồng trải nghiệm đầu tiên</strong><em>Thiết kế</em></div><div class="feature-task"><small>ALG-25</small><strong>Viết nội dung email chào mừng</strong><em class="task-em-blue">Nội dung</em></div></div><div class="feature-column"><span><i class="feature-blue-dot"></i> Đang làm <b>1</b></span><div class="feature-task"><small>ALG-19</small><strong>Xây dựng thanh điều hướng</strong><em class="task-em-blue">Giao diện</em><div class="feature-task-footer"><span class="mini-avatar mini-a">AM</span><small>Hạn hôm nay</small></div></div></div><div class="feature-column feature-column-soft"><span><i class="feature-green-dot"></i> Chờ duyệt <b>1</b></span><div class="feature-task"><small>ALG-17</small><strong>Thiết kế trạng thái trống</strong><em>Thiết kế</em></div></div></div>
+          </article>
+          <article class="feature-card">
+            <span class="feature-icon peach-feature"><i class="bi bi-bullseye"></i></span><h3>Luôn rõ việc ưu tiên</h3><p>Chia mục tiêu lớn thành những bước nhỏ, tập trung. Lên kế hoạch sprint để cả nhóm biết việc gì cần làm trước.</p>
+            <div class="priority-preview"><span><i class="bi bi-lightning-charge-fill"></i> Hoàn thiện thanh toán</span><b>CAO</b><span><i class="bi bi-circle"></i> Thêm trang mời thành viên</span><b class="priority-low">THƯỜNG</b></div>
+          </article>
+          <article class="feature-card">
+            <span class="feature-icon mint-feature"><i class="bi bi-chat-heart"></i></span><h3>Phản hồi ngay trong công việc</h3><p>Trao đổi đúng nơi cần thiết. Chia sẻ bối cảnh, để lại góp ý và cùng nhau tiến về một mục tiêu.</p>
+            <div class="comment-preview"><span class="mini-avatar mini-b">SR</span><div><b>Sam Rivera</b><p>Hướng này hay đấy. Luồng mới rõ ràng hơn nhiều ✨</p><small>Vừa xong · <span>@Jordan</span></small></div></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="workflow-section section-pad" id="how-it-works">
+      <div class="container workflow-container">
+        <div class="workflow-copy"><span class="section-kicker">TỪ RỜI RẠC ĐẾN ĐỒNG NHỊP</span><h2>Nhịp làm việc tốt<br>tạo nên <span>thành quả tốt.</span></h2><p>Bớt hỏi tiến độ, ít bỏ sót việc hơn. Cùng xây dựng nhịp làm việc để cả nhóm phát huy hết khả năng.</p><a class="text-arrow" href="/app/">Khám phá không gian làm việc <i class="bi bi-arrow-right"></i></a>
+          <div class="workflow-steps"><div class="workflow-step"><span>01</span><div><strong>Kết nối cả nhóm</strong><small>Tập hợp mọi người, dự án và ưu tiên tại một nơi.</small></div></div><div class="workflow-step"><span>02</span><div><strong>Lên kế hoạch phù hợp</strong><small>Chia mục tiêu lớn thành các sprint khả thi.</small></div></div><div class="workflow-step"><span>03</span><div><strong>Nhìn thấy tiến độ</strong><small>Ghi nhận thành quả và tháo gỡ vướng mắc kịp thời.</small></div></div></div>
+        </div>
+        <div class="workflow-visual">
+          <div class="workflow-blob"></div>
+          <div class="focus-card"><div class="focus-card-head"><span class="focus-icon"><i class="bi bi-stars"></i></span><span><small>SPRINT HIỆN TẠI</small><strong>Ra mắt sản phẩm</strong></span><span class="focus-menu">•••</span></div><p>Ra mắt trải nghiệm đầu tiên thật chỉn chu cho mỗi khách hàng.</p><div class="focus-progress"><div><span>Tiến độ nhóm</span><b>72%</b></div><div class="progress"><div class="progress-bar" style="width:72%"></div></div></div><div class="focus-milestones"><div class="milestone done-milestone"><i class="bi bi-check-lg"></i><span>Nghiên cứu và khám phá</span><small>12/03</small></div><div class="milestone done-milestone"><i class="bi bi-check-lg"></i><span>Nền tảng thiết kế</span><small>15/03</small></div><div class="milestone active-milestone"><i class="bi bi-circle-fill"></i><span>Xây dựng trải nghiệm chính</span><small>Đang làm</small></div><div class="milestone"><i class="bi bi-circle"></i><span>Ra mắt sản phẩm</span><small>28/03</small></div></div><div class="focus-footer"><div class="avatar-stack"><span class="avatar avatar-user">JD</span><span class="avatar avatar-a">AM</span><span class="avatar avatar-b">SR</span><span class="avatar avatar-more">+3</span></div><span><i class="bi bi-check2-square"></i> 16/24 công việc</span></div></div>
+          <div class="floating-check"><span><i class="bi bi-check-lg"></i></span><div><strong>Nhóm làm tốt lắm!</strong><small>Thêm một cột mốc đã hoàn thành</small></div></div>
+          <span class="workflow-spark spark-one">✳</span><span class="workflow-spark spark-two">✦</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="pricing-section section-pad" id="pricing">
+      <div class="container pricing-panel"><div class="pricing-decoration decor-one"></div><div class="pricing-decoration decor-two"></div><div class="pricing-copy"><span class="section-kicker">BẮT ĐẦU HÀNH TRÌNH ĐỒNG NHỊP</span><h2>Việc trôi chảy hơn<br>khi cả nhóm <span>cùng nhịp.</span></h2><p>Bắt đầu với những công cụ thiết yếu. Kết nối cả nhóm, lên kế hoạch và tìm ra cách làm việc phù hợp.</p><a class="btn btn-light btn-lg" href="/app/">Bắt đầu miễn phí <i class="bi bi-arrow-right ms-2"></i></a><small>Không cần thẻ thanh toán. Thiết lập đơn giản. Bắt đầu làm việc tốt hơn.</small></div><div class="pricing-art"><div class="pricing-orbit"></div><div class="pricing-note note-plan"><i class="bi bi-check-circle-fill"></i><span><b>Cùng nhau lên kế hoạch</b><small>Ai cũng biết bước tiếp theo</small></span></div><div class="pricing-note note-move"><i class="bi bi-lightning-charge-fill"></i><span><b>Cùng nhau tiến lên</b><small>Từng bước nhỏ, thành quả rõ ràng</small></span></div><span class="pricing-star star-a">✦</span><span class="pricing-star star-b">✳</span></div></div>
+    </section>
+  </main>
+
+  <footer class="landing-footer">
+    <div class="container footer-main"><div class="footer-brand"><a class="landing-brand" href="/"><span class="brand-mark"><i class="bi bi-intersect"></i></span><span>aligno<span class="brand-period">.</span></span></a><p>Cùng nhau tiến xa hơn.</p></div><div class="footer-links"><div><strong>Khám phá</strong><a href="#product">Sản phẩm</a><a href="#features">Tính năng</a><a href="#how-it-works">Cách hoạt động</a></div><div><strong>Bắt đầu</strong><a href="#pricing">Gói dịch vụ</a><a href="/app/">Mở không gian làm việc</a><a href="/swagger">Tài liệu API</a></div><div><strong>Liên hệ</strong><a href="mailto:hello@aligno.app">Gửi lời chào</a><a href="#features">Điểm mới</a></div></div></div>
+    <div class="container footer-bottom"><span>© <span id="footer-year"></span> Aligno. Cùng nhau tạo nên những bước tiến.</span><span>Làm việc tốt hơn, bên nhau <i class="bi bi-heart-fill"></i></span></div>
+  </footer>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/app.js"></script>
+  <script>document.getElementById("footer-year").textContent = new Date().getFullYear();</script>
 </body>
 </html>
