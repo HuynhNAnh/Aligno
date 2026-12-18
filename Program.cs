@@ -244,6 +244,9 @@ app.Map("/api/{**catchAll}", async context =>
     });
 });
 
+// Redirect /app (no trailing slash) cleanly to /app/
+app.MapGet("/app", () => Results.Redirect("/app/"));
+
 // Conditional SPA Fallback only when wwwroot/index.html is actually present
 if (File.Exists(wwwrootIndex))
 {

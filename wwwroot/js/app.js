@@ -1,301 +1,2128 @@
-const initialTasks = [
-  { id: "ALG-24", title: "Hoàn thiện bản phác thảo luồng làm quen", type: "Story", status: "todo", priority: "High", assignee: "Alex Morgan", initials: "AM", avatar: "avatar-a", due: "Hôm nay", tags: ["Thiết kế", "Làm quen"] },
-  { id: "ALG-25", title: "Thiết lập sự kiện phân tích đăng ký", type: "Task", status: "todo", priority: "Medium", assignee: "Jordan Davis", initials: "JD", avatar: "avatar-user", due: "18/03", tags: ["Phân tích"] },
-  { id: "ALG-26", title: "Nghiên cứu trang giá của đối thủ", type: "Task", status: "todo", priority: "Low", assignee: "Sam Rivera", initials: "SR", avatar: "avatar-b", due: "20/03", tags: ["Nghiên cứu"] },
-  { id: "ALG-19", title: "Xây dựng thanh điều hướng tương thích", type: "Story", status: "progress", priority: "Urgent", assignee: "Jordan Davis", initials: "JD", avatar: "avatar-user", due: "Hôm nay", tags: ["Giao diện", "Website"] },
-  { id: "ALG-21", title: "Tạo các thành phần nút dùng chung", type: "Task", status: "progress", priority: "High", assignee: "Taylor Kim", initials: "TK", avatar: "avatar-c", due: "17/03", tags: ["Bộ giao diện"] },
-  { id: "ALG-22", title: "Kết nối dịch vụ xác minh email", type: "Task", status: "progress", priority: "Medium", assignee: "Alex Morgan", initials: "AM", avatar: "avatar-a", due: "19/03", tags: ["Hệ thống"] },
-  { id: "ALG-17", title: "Thiết kế trạng thái trống cho bảng điều khiển", type: "Story", status: "review", priority: "High", assignee: "Sam Rivera", initials: "SR", avatar: "avatar-b", due: "Hôm nay", tags: ["Thiết kế", "Tổng quan"] },
-  { id: "ALG-18", title: "Thêm phím tắt cho chức năng tìm kiếm", type: "Task", status: "review", priority: "Medium", assignee: "Taylor Kim", initials: "TK", avatar: "avatar-c", due: "18/03", tags: ["Sản phẩm"] },
-  { id: "ALG-12", title: "Khởi tạo kho mã nguồn dự án", type: "Task", status: "done", priority: "Medium", assignee: "Jordan Davis", initials: "JD", avatar: "avatar-user", due: "12/03", tags: ["Phát triển"] },
-  { id: "ALG-14", title: "Xác định định hướng thiết kế", type: "Story", status: "done", priority: "High", assignee: "Alex Morgan", initials: "AM", avatar: "avatar-a", due: "14/03", tags: ["Thiết kế"] }
-];
+// Aligno Full-Stack Connected Workspace Application
+(() => {
+  const api = window.AlignoApi;
+  const rt = window.AlignoRealtime;
 
-const storageKey = "aligno-demo-tasks-vi";
-const viewTitles = { overview: "Tổng quan", "my-tasks": "Việc của tôi", board: "Bảng công việc", backlog: "Công việc tồn", reports: "Báo cáo" };
-const columns = [
-  { id: "todo", title: "Cần làm", dot: "todo-dot" },
-  { id: "progress", title: "Đang thực hiện", dot: "progress-dot", limit: "ĐANG LÀM 3" },
-  { id: "review", title: "Chờ duyệt", dot: "review-dot" },
-  { id: "done", title: "Hoàn tất", dot: "done-dot" }
-];
-const priorityLabels = { Low: "Thấp", Medium: "Trung bình", High: "Cao", Urgent: "Khẩn cấp" };
-const typeLabels = { Story: "Câu chuyện", Task: "Công việc" };
-let tasks = loadTasks();
-let activeView = "overview";
-let searchTerm = "";
-let draggedTaskId = null;
-let toast;
-let taskModal;
-
-function loadTasks() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(storageKey));
-    return Array.isArray(stored) ? stored : [...initialTasks];
-  } catch {
-    return [...initialTasks];
-  }
-}
-
-function saveTasks() {
-  localStorage.setItem(storageKey, JSON.stringify(tasks));
-}
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, character => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  })[character]);
-}
-
-function filteredTasks() {
-  const query = searchTerm.trim().toLowerCase();
-  return tasks.filter(task => !query || `${task.id} ${task.title} ${task.assignee} ${task.tags.join(" ")}`.toLowerCase().includes(query));
-}
-
-function getTaskCounts() {
-  return tasks.reduce((count, task) => {
-    count[task.status] = (count[task.status] || 0) + 1;
-    return count;
-  }, {});
-}
-
-function taskMarkup(task) {
-  const tagClass = tag => {
-    const name = tag.toLowerCase();
-    if (name.includes("thiết kế") || name.includes("làm quen")) return "";
-    if (name.includes("website") || name.includes("giao diện")) return "tag-blue";
-    if (name.includes("nghiên cứu") || name.includes("hệ thống")) return "tag-green";
-    return "tag-orange";
+  const state = {
+    user: null,
+    workspaces: [],
+    activeWorkspaceId: null,
+    projects: [],
+    activeProjectId: null,
+    projectMembers: [],
+    sprints: [],
+    boardData: null,
+    backlogData: null,
+    myTasks: [],
+    overviewData: null,
+    burndownData: null,
+    velocityData: null,
+    workloadData: null,
+    timesheetData: null,
+    activities: [],
+    notifications: { unreadCount: 0, items: [] },
+    activeTimer: null,
+    onlineUsers: [],
+    activeView: "overview",
+    searchTerm: "",
+    openTaskId: null,
+    openTaskDetail: null,
+    adminData: null
   };
-  return `<article class="task-card" data-task-id="${escapeHtml(task.id)}" draggable="true">
-    <div class="task-card-top"><span class="task-type"><i class="bi bi-${task.type === "Story" ? "bookmark-star" : "check2-square"}"></i>${escapeHtml(typeLabels[task.type] || task.type)}</span><span class="task-id">${escapeHtml(task.id)}</span></div>
-    <h3 class="task-title">${escapeHtml(task.title)}</h3>
-    <div class="task-tags">${task.tags.map(tag => `<span class="task-tag ${tagClass(tag)}">${escapeHtml(tag)}</span>`).join("")}</div>
-    <div class="task-card-footer"><span class="task-due ${task.overdue ? "overdue" : ""}"><i class="bi bi-calendar3"></i>${escapeHtml(task.due)}</span><span class="task-assignee"><span class="avatar ${escapeHtml(task.avatar)}">${escapeHtml(task.initials)}</span>${escapeHtml(task.assignee.split(" ")[0])}</span></div>
-  </article>`;
-}
 
-function pageHeading(eyebrow, title, description, actions = "") {
-  return `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${description}</p></div><div class="heading-actions">${actions}</div></div>`;
-}
+  const viewTitles = {
+    overview: "Tổng quan",
+    "my-tasks": "Việc của tôi",
+    board: "Bảng công việc",
+    backlog: "Công việc tồn",
+    reports: "Báo cáo",
+    admin: "Quản trị hệ thống"
+  };
 
-function createTaskButton() {
-  return `<button class="btn btn-primary" data-create-task><i class="bi bi-plus-lg me-1"></i>Tạo công việc</button>`;
-}
+  const statusLabels = {
+    Backlog: "Tồn đọng",
+    ToDo: "Cần làm",
+    InProgress: "Đang thực hiện",
+    Blocked: "Bị chặn",
+    InReview: "Chờ duyệt",
+    Done: "Hoàn tất",
+    Cancelled: "Đã hủy"
+  };
 
-function renderOverview() {
-  const counts = getTaskCounts();
-  const completed = counts.done || 0;
-  const total = tasks.length;
-  const progress = total ? Math.round(completed / total * 100) : 0;
-  const today = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()).toUpperCase();
-  return `${pageHeading(today, "Chào buổi sáng, Jordan <span class='wave'>✦</span>", "Cùng xem hôm nay các dự án của bạn đang tiến triển thế nào.", `<span class="date-pill"><i class="bi bi-calendar3"></i> 16 – 27 tháng 3 <i class="bi bi-chevron-down"></i></span>${createTaskButton()}`)}
-    <div class="stats-grid">
-      <article class="stat-card"><div class="stat-top"><span>Công việc đang mở</span><span class="stat-icon violet"><i class="bi bi-check2-square"></i></span></div><div class="stat-value">${(counts.todo || 0) + (counts.progress || 0) + (counts.review || 0)}<span class="stat-change"><i class="bi bi-arrow-up-right"></i> 12%</span></div><div class="stat-foot">So với sprint trước</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Đang thực hiện</span><span class="stat-icon blue"><i class="bi bi-arrow-repeat"></i></span></div><div class="stat-value">${counts.progress || 0}<span class="stat-change">Đúng tiến độ</span></div><div class="stat-foot">Trên tất cả dự án</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Đã hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${completed}<span class="stat-change"><i class="bi bi-arrow-up-right"></i> 8%</span></div><div class="stat-foot">Công việc hoàn thành trong sprint</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Cần duyệt</span><span class="stat-icon orange"><i class="bi bi-eye"></i></span></div><div class="stat-value">${counts.review || 0}<span class="stat-change" style="color:#e99a57">Chờ quản lý</span></div><div class="stat-foot">Sẵn sàng nhận phản hồi</div></article>
-    </div>
-    <div class="dashboard-grid">
-      <section class="panel sprint-panel">
-        <div class="panel-header"><div><h2 class="panel-title">Tiến độ sprint</h2><p class="panel-subtitle">Sprint 04 · Ra mắt sản phẩm</p></div><div class="sprint-meta"><span class="meta-dot"></span> Còn 8 ngày <button class="text-link" data-view="reports">Chi tiết <i class="bi bi-arrow-up-right"></i></button></div></div>
-        <div class="sprint-body"><div class="chart-area"><div class="chart-legend"><span><i class="legend-line"></i>Đã hoàn thành</span><span><i class="legend-dashed"></i>Tiến độ lý tưởng</span></div>
-          <svg class="sprint-chart" viewBox="0 0 500 145" preserveAspectRatio="none" role="img" aria-label="Biểu đồ tiến độ sprint"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#635bff" stop-opacity=".16"/><stop offset="100%" stop-color="#635bff" stop-opacity="0"/></linearGradient></defs>
-            <path d="M5 22 L495 124" fill="none" stroke="#d7d8e2" stroke-width="2" stroke-dasharray="5 6"/><path d="M5 20 C48 28 62 39 100 44 S163 62 198 67 S265 80 300 82 S363 97 398 101 S460 114 495 119 L495 145 L5 145Z" fill="url(#chartFill)"/><path d="M5 20 C48 28 62 39 100 44 S163 62 198 67 S265 80 300 82 S363 97 398 101 S460 114 495 119" fill="none" stroke="#635bff" stroke-width="3" stroke-linecap="round"/><circle cx="300" cy="82" r="4" fill="#fff" stroke="#635bff" stroke-width="2"/>
-            <path d="M0 40H500M0 80H500M0 120H500" stroke="#f0f1f5" stroke-width="1"/></svg><div class="chart-labels"><span>10/03</span><span>13/03</span><span>16/03</span><span>19/03</span><span>22/03</span></div></div>
-          <div class="sprint-summary"><div class="summary-item"><small>Điểm công việc</small><strong>34 <span class="summary-note">/ 48 điểm</span></strong><div class="progress mt-2"><div class="progress-bar" style="width:71%"></div></div></div><div class="summary-item"><small>Công việc hoàn tất</small><strong>${completed} <span class="summary-note">/ ${total}</span></strong><div class="progress mt-2"><div class="progress-bar" style="width:${progress}%"></div></div></div></div>
+  const priorityLabels = { Low: "Thấp", Medium: "Trung bình", High: "Cao", Urgent: "Khẩn cấp" };
+  const typeLabels = { Story: "Story", Task: "Task", Bug: "Bug" };
+  const roleLabels = { ProjectManager: "Project Manager", TeamMember: "Team Member", Viewer: "Viewer" };
+
+  let toastInstance;
+  let modals = {};
+  let draggedTask = null;
+  let timerTickHandle = null;
+  let typingTimeout = null;
+  let realtimeRefreshTimer = null;
+
+  // --- Utilities ---
+  function esc(val) {
+    return String(val ?? "").replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[ch]);
+  }
+
+  function initials(name) {
+    if (!name) return "AL";
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function avatarClass(seed) {
+    const classes = ["avatar-user", "avatar-a", "avatar-b", "avatar-c"];
+    const str = String(seed || "");
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) hash = (hash * 31 + str.charCodeAt(i)) | 0;
+    return classes[Math.abs(hash) % classes.length];
+  }
+
+  function formatDateShort(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(d);
+  }
+
+  function formatDateTime(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d);
+  }
+
+  function formatClock(totalSeconds) {
+    const s = Math.max(0, Math.floor(totalSeconds));
+    const hrs = String(Math.floor(s / 3600)).padStart(2, "0");
+    const mins = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+    const secs = String(s % 60).padStart(2, "0");
+    return `${hrs}:${mins}:${secs}`;
+  }
+
+  function formatMinutes(mins) {
+    const m = Number(mins || 0);
+    if (m <= 0) return "0p";
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    return h > 0 ? (r > 0 ? `${h}g ${r}p` : `${h}g`) : `${r}p`;
+  }
+
+  function currentProject() {
+    return state.projects.find(p => p.id === state.activeProjectId) || null;
+  }
+
+  function currentWorkspace() {
+    return state.workspaces.find(w => w.id === state.activeWorkspaceId) || null;
+  }
+
+  function currentProjectRole() {
+    return state.boardData?.currentUserRole || currentProject()?.currentUserRole || "Viewer";
+  }
+
+  function isPmOrAbove() {
+    return currentProjectRole() === "ProjectManager";
+  }
+
+  function isMemberOrAbove() {
+    const r = currentProjectRole();
+    return r === "ProjectManager" || r === "TeamMember";
+  }
+
+  function isProjectArchived() {
+    return currentProject()?.status === "Archived";
+  }
+
+  function showToast(message, isError = false) {
+    const toastEl = document.getElementById("app-toast");
+    const iconEl = document.getElementById("toast-icon");
+    toastEl.classList.toggle("toast-error", !!isError);
+    iconEl.className = isError ? "bi bi-exclamation-triangle-fill me-2" : "bi bi-check-circle-fill me-2";
+    document.getElementById("toast-message").textContent = message;
+    toastInstance.show();
+  }
+
+  function handleError(err) {
+    console.error(err);
+    showToast(err?.message || "Thao tác thất bại.", true);
+  }
+
+  // --- Auth Screen & Session ---
+  function showAuthScreen(message = null) {
+    rt.stop();
+    stopTimerTick();
+    document.getElementById("app-shell").classList.add("d-none");
+    document.getElementById("auth-screen").classList.remove("d-none");
+    const errEl = document.getElementById("login-error");
+    if (message) {
+      errEl.textContent = message;
+      errEl.classList.remove("d-none");
+    } else {
+      errEl.classList.add("d-none");
+    }
+  }
+
+  function showAppShell() {
+    document.getElementById("auth-screen").classList.add("d-none");
+    document.getElementById("app-shell").classList.remove("d-none");
+  }
+
+  async function loginWithCredentials(email, password) {
+    const res = await api.post("/auth/login", { email, password, deviceInfo: navigator.userAgent.slice(0, 120) }, { auth: false });
+    api.setTokens({
+      accessToken: res.data.accessToken,
+      accessTokenExpiresAt: res.data.accessTokenExpiresAt,
+      refreshToken: res.data.refreshToken,
+      refreshTokenExpiresAt: res.data.refreshTokenExpiresAt,
+      user: res.data.user
+    });
+    await bootstrapSession();
+  }
+
+  async function logout() {
+    try {
+      const tokens = api.getTokens();
+      if (tokens?.accessToken) {
+        await api.post("/auth/logout", { refreshToken: tokens.refreshToken || null });
+      }
+    } catch {
+      // ignore logout error
+    }
+    api.clearSession();
+    state.user = null;
+    state.workspaces = [];
+    state.projects = [];
+    state.activeWorkspaceId = null;
+    state.activeProjectId = null;
+    showAuthScreen();
+  }
+
+  // --- Data Bootstrap ---
+  async function bootstrapSession() {
+    try {
+      const meRes = await api.get("/users/me");
+      state.user = meRes.data;
+      showAppShell();
+      updateUserChrome();
+
+      await rt.start();
+      updateRealtimeBadge(true);
+
+      await loadWorkspaces();
+      await Promise.all([loadActiveTimer(), loadNotifications(), loadMyTasksCount()]);
+
+      if (state.user.systemRole === "SystemAdmin" && state.workspaces.length === 0) {
+        state.activeView = "admin";
+      }
+
+      await loadCurrentViewData();
+      render();
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        api.clearSession();
+        showAuthScreen(err.message);
+      } else {
+        showAuthScreen("Không thể kết nối tới máy chủ Backend Aligno.");
+      }
+    }
+  }
+
+  function updateUserChrome() {
+    const u = state.user;
+    if (!u) return;
+    const ini = initials(u.fullName);
+    document.getElementById("sidebar-avatar").textContent = ini;
+    document.getElementById("topbar-avatar-btn").textContent = ini;
+    document.getElementById("sidebar-user-name").textContent = u.fullName;
+    document.getElementById("sidebar-user-title").textContent = u.jobTitle || u.email;
+    document.getElementById("nav-admin").classList.toggle("d-none", u.systemRole !== "SystemAdmin");
+  }
+
+  function updateRealtimeBadge(online) {
+    const el = document.getElementById("realtime-status");
+    if (!el) return;
+    el.classList.toggle("offline", !online);
+    el.innerHTML = online ? `<i class="bi bi-broadcast"></i> Live` : `<i class="bi bi-wifi-off"></i> Offline`;
+  }
+
+  async function loadWorkspaces() {
+    const res = await api.get("/workspaces");
+    state.workspaces = res.data || [];
+
+    const select = document.getElementById("workspace-select");
+    if (state.workspaces.length === 0) {
+      select.innerHTML = `<option value="">Chưa có Workspace</option>`;
+      state.activeWorkspaceId = null;
+      state.projects = [];
+      state.activeProjectId = null;
+      renderSidebarProjects();
+      return;
+    }
+
+    if (!state.activeWorkspaceId || !state.workspaces.some(w => w.id === state.activeWorkspaceId)) {
+      state.activeWorkspaceId = state.workspaces[0].id;
+    }
+
+    select.innerHTML = state.workspaces
+      .map(w => `<option value="${esc(w.id)}" ${w.id === state.activeWorkspaceId ? "selected" : ""}>${esc(w.name)}</option>`)
+      .join("");
+
+    document.getElementById("breadcrumb-workspace").textContent = currentWorkspace()?.name || "Aligno";
+    await loadProjects(state.activeWorkspaceId);
+  }
+
+  async function loadProjects(workspaceId) {
+    if (!workspaceId) {
+      state.projects = [];
+      state.activeProjectId = null;
+      renderSidebarProjects();
+      return;
+    }
+
+    const res = await api.get(`/workspaces/${workspaceId}/projects`);
+    state.projects = res.data || [];
+
+    if (!state.activeProjectId || !state.projects.some(p => p.id === state.activeProjectId)) {
+      state.activeProjectId = state.projects[0]?.id || null;
+    }
+
+    renderSidebarProjects();
+    if (state.activeProjectId) {
+      await selectProject(state.activeProjectId, false);
+    } else {
+      document.getElementById("breadcrumb-project").textContent = "Chưa có dự án";
+      updateRoleCard();
+    }
+  }
+
+  async function selectProject(projectId, shouldRender = true) {
+    state.activeProjectId = projectId;
+    renderSidebarProjects();
+    const prj = currentProject();
+    document.getElementById("breadcrumb-project").textContent = prj ? `${prj.name} (${prj.projectKey})` : "—";
+    updateRoleCard();
+
+    if (projectId) {
+      rt.joinProject(projectId);
+      const [membersRes, sprintsRes] = await Promise.all([
+        api.get(`/projects/${projectId}/members`),
+        api.get(`/projects/${projectId}/sprints`)
+      ]);
+      state.projectMembers = membersRes.data || [];
+      state.sprints = sprintsRes.data || [];
+    }
+
+    if (shouldRender) {
+      await loadCurrentViewData();
+      render();
+    }
+  }
+
+  function updateRoleCard() {
+    const role = currentProjectRole();
+    const prj = currentProject();
+    const badge = document.getElementById("current-role-badge");
+    const hint = document.getElementById("role-hint-text");
+    if (state.user?.systemRole === "SystemAdmin" && !prj) {
+      badge.textContent = "System Admin";
+      hint.textContent = "Quản trị toàn hệ thống, khóa/mở tài khoản và xem Audit Log.";
+      return;
+    }
+    badge.textContent = roleLabels[role] || role;
+    if (prj?.status === "Archived") {
+      hint.textContent = "Dự án đang lưu trữ (Archived) — chế độ Chỉ đọc (BR-14).";
+    } else if (role === "ProjectManager") {
+      hint.textContent = "Quyền PM: Lập Sprint, quản lý Kanban và Duyệt/Từ chối công việc In Review.";
+    } else if (role === "TeamMember") {
+      hint.textContent = "Quyền Member: Thực thi, bấm giờ Timer & nộp duyệt In Review (không kéo thẳng Done).";
+    } else {
+      hint.textContent = "Quyền Viewer: Xem tiến độ, báo cáo Agile và bình luận góp ý.";
+    }
+  }
+
+  function renderSidebarProjects() {
+    const container = document.getElementById("sidebar-projects");
+    const dots = ["dot-violet", "dot-blue", "dot-orange"];
+    if (!state.projects.length) {
+      container.innerHTML = `<div class="px-2 py-2 small text-muted">Chưa có dự án</div>`;
+      return;
+    }
+    container.innerHTML = state.projects.map((p, idx) => `
+      <button class="project-link ${p.id === state.activeProjectId ? "active" : ""}" data-select-project="${esc(p.id)}">
+        <span class="project-dot ${dots[idx % dots.length]}"></span>
+        <span class="text-truncate">${esc(p.name)}</span>
+        <span class="project-menu">${esc(p.projectKey)}</span>
+      </button>`).join("");
+  }
+
+  async function loadMyTasksCount() {
+    try {
+      const res = await api.get("/me/tasks?page=1&pageSize=100");
+      state.myTasks = res.data || [];
+      const openCount = state.myTasks.filter(t => t.status !== "Done" && t.status !== "Cancelled").length;
+      document.getElementById("my-task-count").textContent = openCount;
+    } catch {
+      // ignore
+    }
+  }
+
+  // --- Notifications ---
+  async function loadNotifications() {
+    try {
+      const res = await api.get("/notifications?page=1&pageSize=20");
+      state.notifications = res.data || { unreadCount: 0, items: [] };
+      renderNotificationsChrome();
+    } catch {
+      // ignore
+    }
+  }
+
+  function renderNotificationsChrome() {
+    const unread = state.notifications.unreadCount || 0;
+    document.getElementById("notif-dot").classList.toggle("d-none", unread <= 0);
+    document.getElementById("notif-unread-badge").textContent = unread;
+    const list = document.getElementById("notif-list");
+    const items = state.notifications.items || [];
+    if (!items.length) {
+      list.innerHTML = `<div class="p-3 text-center text-muted small">Chưa có thông báo mới.</div>`;
+      return;
+    }
+    list.innerHTML = items.map(n => `
+      <div class="notif-item ${n.isRead ? "" : "unread"}" data-notif-id="${esc(n.id)}" data-notif-task="${esc(n.taskId || "")}" data-notif-project="${esc(n.projectId || "")}">
+        <strong>${esc(n.title)}</strong>
+        <p>${esc(n.message)}</p>
+        <small>${formatDateTime(n.createdAt)}</small>
+      </div>`).join("");
+  }
+
+  // --- Live Work Timer ---
+  async function loadActiveTimer() {
+    try {
+      const res = await api.get("/timers/active");
+      setActiveTimerState(res.data || null);
+    } catch {
+      setActiveTimerState(null);
+    }
+  }
+
+  function setActiveTimerState(timer) {
+    state.activeTimer = timer;
+    const pill = document.getElementById("topbar-timer");
+    stopTimerTick();
+    if (!timer) {
+      pill.classList.add("d-none");
+      return;
+    }
+    pill.classList.remove("d-none");
+    pill.classList.toggle("paused", !!timer.isPaused);
+    document.getElementById("timer-task-code").textContent = timer.taskCode;
+    document.getElementById("btn-timer-toggle").innerHTML = timer.isPaused
+      ? `<i class="bi bi-play-fill"></i>`
+      : `<i class="bi bi-pause-fill"></i>`;
+
+    const startedMs = new Date(timer.startedAt).getTime();
+    const renderTick = () => {
+      const liveExtra = timer.isPaused ? 0 : Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+      document.getElementById("timer-clock").textContent = formatClock((timer.accumulatedSeconds || 0) + liveExtra);
+    };
+    renderTick();
+    if (!timer.isPaused) {
+      timerTickHandle = setInterval(renderTick, 1000);
+    }
+  }
+
+  function stopTimerTick() {
+    if (timerTickHandle) {
+      clearInterval(timerTickHandle);
+      timerTickHandle = null;
+    }
+  }
+
+  async function startWorkTimer(taskId) {
+    try {
+      const res = await api.post("/timers/start", { taskId, forceSwitch: false });
+      setActiveTimerState(res.data);
+      showToast(`Đã bắt đầu bấm giờ cho ${res.data.taskCode}.`);
+    } catch (err) {
+      if (err?.errorCode === "ERR_TIMER_ALREADY_RUNNING") {
+        const runningCode = err.details?.taskCode || "công việc khác";
+        if (window.confirm(`Bạn đang bấm giờ cho ${runningCode}. Dừng & lưu phiên cũ để chuyển sang công việc này?`)) {
+          const res = await api.post("/timers/start", { taskId, forceSwitch: true });
+          setActiveTimerState(res.data);
+          showToast(`Đã chốt phiên cũ và chuyển đồng hồ sang ${res.data.taskCode}.`);
+        }
+      } else {
+        handleError(err);
+      }
+    }
+  }
+
+  // --- Load View Data ---
+  async function loadCurrentViewData() {
+    const pid = state.activeProjectId;
+    try {
+      if (state.activeView === "overview") {
+        if (!pid) return;
+        const [ov, act, bd] = await Promise.all([
+          api.get(`/projects/${pid}/reports/overview`),
+          api.get(`/projects/${pid}/activities?page=1&pageSize=8`),
+          api.get(`/projects/${pid}/reports/burndown`).catch(() => ({ data: null }))
+        ]);
+        state.overviewData = ov.data;
+        state.activities = act.data || [];
+        state.burndownData = bd.data;
+      } else if (state.activeView === "board") {
+        if (!pid) return;
+        const q = state.searchTerm.trim() ? `?search=${encodeURIComponent(state.searchTerm.trim())}` : "";
+        const res = await api.get(`/projects/${pid}/board${q}`);
+        state.boardData = res.data;
+        updateRoleCard();
+      } else if (state.activeView === "backlog") {
+        if (!pid) return;
+        const res = await api.get(`/projects/${pid}/backlog`);
+        state.backlogData = res.data;
+      } else if (state.activeView === "my-tasks") {
+        const q = state.searchTerm.trim() ? `&search=${encodeURIComponent(state.searchTerm.trim())}` : "";
+        const res = await api.get(`/me/tasks?page=1&pageSize=100${q}`);
+        state.myTasks = res.data || [];
+        document.getElementById("my-task-count").textContent = state.myTasks.filter(t => t.status !== "Done" && t.status !== "Cancelled").length;
+      } else if (state.activeView === "reports") {
+        if (!pid) return;
+        const [ov, bd, vel, wl, ts] = await Promise.all([
+          api.get(`/projects/${pid}/reports/overview`),
+          api.get(`/projects/${pid}/reports/burndown`).catch(() => ({ data: null })),
+          api.get(`/projects/${pid}/reports/velocity`),
+          api.get(`/projects/${pid}/reports/workload`),
+          api.get(`/projects/${pid}/timesheet`)
+        ]);
+        state.overviewData = ov.data;
+        state.burndownData = bd.data;
+        state.velocityData = vel.data;
+        state.workloadData = wl.data;
+        state.timesheetData = ts.data;
+      } else if (state.activeView === "admin") {
+        const [dash, users, audits] = await Promise.all([
+          api.get("/admin/dashboard"),
+          api.get("/admin/users?page=1&pageSize=50"),
+          api.get("/admin/audit-logs?page=1&pageSize=25")
+        ]);
+        state.adminData = { dashboard: dash.data, users: users.data || [], audits: audits.data || [] };
+      }
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  function scheduleRealtimeRefresh() {
+    if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
+    realtimeRefreshTimer = setTimeout(async () => {
+      await loadCurrentViewData();
+      render();
+      if (state.openTaskId) {
+        await refreshOpenTaskDetail();
+      }
+    }, 250);
+  }
+
+  // --- SVG Burn-down Renderer ---
+  function renderBurndownSvg(bd) {
+    if (!bd || !bd.points || bd.points.length < 2) {
+      return `<div class="p-4 text-center text-muted small">Chưa có Sprint đang chạy hoặc hoàn tất để vẽ biểu đồ Burn-down.</div>`;
+    }
+    const pts = bd.points;
+    const maxY = Math.max(1, bd.committedPoints || 0, ...pts.map(p => Math.max(p.idealRemainingPoints || 0, p.actualRemainingPoints || 0)));
+    const w = 500, h = 140, padX = 8, padY = 14;
+    const xAt = i => padX + (i / (pts.length - 1)) * (w - padX * 2);
+    const yAt = v => padY + (1 - Math.min(maxY, Math.max(0, v)) / maxY) * (h - padY * 2);
+
+    const idealPath = pts.map((p, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)} ${yAt(p.idealRemainingPoints).toFixed(1)}`).join(" ");
+    const actualPts = pts.map((p, i) => ({ x: xAt(i), y: p.actualRemainingPoints != null ? yAt(p.actualRemainingPoints) : null })).filter(p => p.y != null);
+    const actualPath = actualPts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+    const fillPath = actualPts.length > 1
+      ? `${actualPath} L${actualPts[actualPts.length - 1].x.toFixed(1)} ${h} L${actualPts[0].x.toFixed(1)} ${h} Z`
+      : "";
+
+    const step = Math.max(1, Math.floor((pts.length - 1) / 4));
+    const labels = [];
+    for (let i = 0; i < pts.length; i += step) labels.push(pts[i].date.slice(5).split("-").reverse().join("/"));
+
+    return `
+      <div class="chart-legend"><span><i class="legend-line"></i>Điểm còn lại thực tế</span><span><i class="legend-dashed"></i>Đường lý tưởng (${bd.committedPoints} điểm)</span></div>
+      <svg class="sprint-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Biểu đồ Burn-down">
+        <defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#635bff" stop-opacity=".18"/><stop offset="100%" stop-color="#635bff" stop-opacity="0"/></linearGradient></defs>
+        <path d="M0 35H${w}M0 75H${w}M0 115H${w}" stroke="#f0f1f5" stroke-width="1"/>
+        <path d="${idealPath}" fill="none" stroke="#cfd1df" stroke-width="2" stroke-dasharray="5 5"/>
+        ${fillPath ? `<path d="${fillPath}" fill="url(#chartFill)"/>` : ""}
+        ${actualPath ? `<path d="${actualPath}" fill="none" stroke="#635bff" stroke-width="3" stroke-linecap="round"/>` : ""}
+        ${actualPts.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="#fff" stroke="#635bff" stroke-width="2"/>`).join("")}
+      </svg>
+      <div class="chart-labels">${labels.map(l => `<span>${esc(l)}</span>`).join("")}</div>`;
+  }
+
+  // --- Views ---
+  function pageHeading(eyebrow, title, description, actions = "") {
+    return `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${description}</p></div><div class="heading-actions">${actions}</div></div>`;
+  }
+
+  function createTaskButton() {
+    if (!state.activeProjectId || !isMemberOrAbove() || isProjectArchived()) return "";
+    return `<button class="btn btn-primary" data-create-task><i class="bi bi-plus-lg me-1"></i>Tạo công việc</button>`;
+  }
+
+  function renderEmptyProjectPrompt() {
+    return `<div class="panel p-5 text-center">
+      <h3 class="mb-2">Chưa có dự án nào trong Workspace</h3>
+      <p class="text-muted mb-3">Hãy tạo dự án đầu tiên để bắt đầu quản lý Backlog, Sprint và bảng Kanban Realtime.</p>
+      <button class="btn btn-primary" id="empty-create-project"><i class="bi bi-plus-lg me-1"></i>Tạo dự án mới</button>
+    </div>`;
+  }
+
+  function renderOverview() {
+    const prj = currentProject();
+    const today = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()).toUpperCase();
+    const firstName = (state.user?.fullName || "bạn").split(" ").slice(-1)[0];
+
+    if (!prj) {
+      return `${pageHeading(today, `Xin chào, ${esc(firstName)} <span class='wave'>✦</span>`, "Bắt đầu bằng việc tạo không gian làm việc và dự án đầu tiên.")}${renderEmptyProjectPrompt()}`;
+    }
+
+    const ov = state.overviewData;
+    const openCount = ov ? (ov.totalTasks - ov.doneTasks) : 0;
+    const inProgress = ov?.byStatus?.find(s => s.status === "InProgress")?.count || 0;
+    const done = ov?.doneTasks || 0;
+    const inReview = ov?.inReviewTasks || 0;
+    const total = ov?.totalTasks || 0;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    const bd = state.burndownData;
+    const activeSprint = prj.activeSprint;
+    const committedPts = bd?.committedPoints ?? activeSprint?.committedPoints ?? 0;
+    const completedPts = activeSprint?.completedPoints ?? 0;
+    const ptsPct = committedPts > 0 ? Math.min(100, Math.round((completedPts / committedPts) * 100)) : 0;
+
+    return `${pageHeading(today, `Xin chào, ${esc(firstName)} <span class='wave'>✦</span>`, `Dự án đang chọn: <strong>${esc(prj.name)} (${esc(prj.projectKey)})</strong> · Vai trò của bạn: <span class="badge-role">${esc(roleLabels[currentProjectRole()] || currentProjectRole())}</span>`, `<button class="btn btn-light" data-view="board"><i class="bi bi-kanban me-1"></i>Mở Kanban</button>${createTaskButton()}`)}
+      <div class="stats-grid">
+        <article class="stat-card"><div class="stat-top"><span>Công việc đang mở</span><span class="stat-icon violet"><i class="bi bi-check2-square"></i></span></div><div class="stat-value">${openCount}<span class="stat-change">/ ${total} tổng</span></div><div class="stat-foot">${ov?.overdueTasks || 0} công việc quá hạn</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Đang thực hiện</span><span class="stat-icon blue"><i class="bi bi-arrow-repeat"></i></span></div><div class="stat-value">${inProgress}</div><div class="stat-foot">Trên bảng Active Sprint</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Đã hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${done}<span class="stat-change">${pct}%</span></div><div class="stat-foot">Đã qua kiểm duyệt PM</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Chờ PM duyệt</span><span class="stat-icon orange"><i class="bi bi-eye"></i></span></div><div class="stat-value">${inReview}<span class="stat-change" style="color:#e99a57">In Review</span></div><div class="stat-foot">Tỷ lệ từ chối: ${ov?.rejectionRatePercent || 0}%</div></article>
+      </div>
+      <div class="dashboard-grid">
+        <section class="panel sprint-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Tiến độ Sprint (Burn-down thực tế)</h2>
+              <p class="panel-subtitle">${bd ? `${esc(bd.sprintName)} · ${esc(bd.startDate)} → ${esc(bd.endDate)}` : "Chưa có Sprint hoạt động"}</p>
+            </div>
+            <div class="sprint-meta"><span class="meta-dot"></span> <button class="text-link" data-view="reports">Báo cáo đầy đủ <i class="bi bi-arrow-up-right"></i></button></div>
+          </div>
+          <div class="sprint-body">
+            <div class="chart-area">${renderBurndownSvg(bd)}</div>
+            <div class="sprint-summary">
+              <div class="summary-item"><small>Story Points</small><strong>${completedPts} <span class="summary-note">/ ${committedPts} điểm</span></strong><div class="progress mt-2"><div class="progress-bar" style="width:${ptsPct}%"></div></div></div>
+              <div class="summary-item"><small>Giờ làm thực tế</small><strong>${ov?.totalLoggedHours || 0}g <span class="summary-note">/ ${ov?.totalEstimateHours || 0}g ước lượng</span></strong><div class="progress mt-2"><div class="progress-bar" style="width:${pct}%"></div></div></div>
+            </div>
+          </div>
+        </section>
+        <section class="panel activity-panel">
+          <div class="panel-header"><div><h2 class="panel-title">Hoạt động gần đây</h2><p class="panel-subtitle">Ghi nhận tự động từ Backend</p></div></div>
+          <div class="activity-list">
+            ${state.activities.length ? state.activities.map(a => `
+              <div class="activity-item">
+                <span class="activity-avatar initial">${esc(initials(a.actor?.fullName || "SY"))}</span>
+                <div class="activity-copy">
+                  <strong>${esc(a.actor?.fullName || "Hệ thống")}</strong> ${esc(formatActivityLabel(a.actionType))} ${a.taskCode ? `<strong>${esc(a.taskCode)}</strong>` : ""}
+                  <time>${formatDateTime(a.createdAt)}</time>
+                </div>
+              </div>`).join("") : `<div class="p-3 text-muted small">Chưa có hoạt động nào.</div>`}
+          </div>
+        </section>
+      </div>
+      <section class="projects-section">
+        <div class="panel-header px-0 pt-3 pb-3">
+          <div><h2 class="panel-title">Dự án trong ${esc(currentWorkspace()?.name || "Workspace")}</h2><p class="panel-subtitle">Nhấn vào dự án để chuyển nhanh bảng Kanban</p></div>
+          <button class="text-link" id="overview-new-project">+ Tạo dự án mới</button>
         </div>
-      </section>
-      <section class="panel activity-panel"><div class="panel-header"><div><h2 class="panel-title">Hoạt động gần đây</h2><p class="panel-subtitle">Cập nhật mới nhất từ nhóm</p></div><button class="text-link" aria-label="Thêm hoạt động"><i class="bi bi-three-dots"></i></button></div>
-        <div class="activity-list">
-          <div class="activity-item"><span class="activity-avatar initial">AM</span><div class="activity-copy"><strong>Alex Morgan</strong> chuyển <strong>ALG-17</strong> sang Chờ duyệt<time>12 phút trước</time></div></div>
-          <div class="activity-item"><span class="activity-avatar initial" style="background:#fff0e4;color:#df8750">SR</span><div class="activity-copy"><strong>Sam Rivera</strong> bình luận về <strong>ALG-22</strong><time>48 phút trước</time></div></div>
-          <div class="activity-item"><span class="activity-avatar initial" style="background:#e5f4ef;color:#329b7c">TK</span><div class="activity-copy"><strong>Taylor Kim</strong> hoàn thành <strong>ALG-14</strong><time>2 giờ trước</time></div></div>
-          <div class="activity-item"><span class="activity-avatar initial">JD</span><div class="activity-copy"><strong>Bạn</strong> tạo Sprint 04<time>Hôm qua lúc 16:32</time></div></div>
+        <div class="project-grid">
+          ${state.projects.map((p, i) => {
+            const bgs = ["violet-bg", "blue-bg", "orange-bg"];
+            const doneT = p.activeSprint?.doneTasks || 0;
+            const totT = p.activeSprint?.totalTasks || 0;
+            const pPct = totT ? Math.round((doneT / totT) * 100) : 0;
+            return `<article class="project-card clickable-row" data-select-project="${esc(p.id)}">
+              <div class="project-card-top">
+                <div class="project-card-name"><span class="project-card-icon ${bgs[i % bgs.length]}"><i class="bi bi-kanban"></i></span>${esc(p.name)}</div>
+                <span class="status-pill ${esc(p.status)}">${esc(p.projectKey)}</span>
+              </div>
+              <div class="project-progress-label"><span>${p.activeSprint ? esc(p.activeSprint.name) : "Chưa có Active Sprint"}</span><strong>${pPct}%</strong></div>
+              <div class="progress"><div class="progress-bar" style="width:${pPct}%"></div></div>
+              <div class="project-card-footer">
+                <span><i class="bi bi-people"></i> ${p.memberCount} thành viên</span>
+                <span><i class="bi bi-check2-square"></i> ${p.taskCount} việc</span>
+                <span>${esc(roleLabels[p.currentUserRole] || p.currentUserRole)}</span>
+              </div>
+            </article>`;
+          }).join("")}
         </div>
-      </section>
+      </section>`;
+  }
+
+  function formatActivityLabel(action) {
+    const map = {
+      TASK_CREATED: "đã tạo công việc",
+      TASK_UPDATED: "đã cập nhật",
+      TASK_MOVED: "đã di chuyển",
+      TASK_SUBMITTED_REVIEW: "đã nộp duyệt (In Review)",
+      TASK_APPROVED: "đã phê duyệt hoàn thành (Done)",
+      TASK_REJECTED: "đã từ chối yêu cầu sửa lại",
+      TASK_REOPENED: "đã mở lại công việc",
+      TASK_DELETED: "đã xóa công việc",
+      TASK_ASSIGNEE_CHANGED: "đã đổi người phụ trách",
+      TASK_CARRIED_OVER: "đã chuyển tiếp Sprint",
+      TIMELOG_RECORDED: "đã ghi nhận giờ làm",
+      COMMENT_ADDED: "đã bình luận tại",
+      ATTACHMENT_UPLOADED: "đã tải tệp đính kèm lên",
+      SPRINT_STARTED: "đã bắt đầu Sprint",
+      SPRINT_COMPLETED: "đã hoàn tất Sprint",
+      PROJECT_CREATED: "đã khởi tạo dự án",
+      PROJECT_ARCHIVED: "đã lưu trữ dự án"
+    };
+    return map[action] || action;
+  }
+
+  function renderBoard() {
+    const prj = currentProject();
+    if (!prj) return renderEmptyProjectPrompt();
+    const bd = state.boardData;
+    const sprint = bd?.activeSprint;
+    const cols = bd?.columns || [];
+    const role = currentProjectRole();
+    const archived = bd?.isArchived || isProjectArchived();
+
+    const dotByCat = cat => ({ ToDo: "todo-dot", InProgress: "progress-dot", InReview: "review-dot", Done: "done-dot" }[cat] || "todo-dot");
+
+    const presenceMarkup = state.onlineUsers.length
+      ? state.onlineUsers.map(u => `<span class="avatar ${avatarClass(u.userId)}" title="${esc(u.fullName)} đang xem bảng">${esc(initials(u.fullName))}</span>`).join("")
+      : state.projectMembers.slice(0, 5).map(m => `<span class="avatar ${avatarClass(m.userId)}" title="${esc(m.fullName)}">${esc(initials(m.fullName))}</span>`).join("");
+
+    return `${pageHeading(
+      `${esc(prj.name.toUpperCase())} / ${sprint ? esc(sprint.name.toUpperCase()) : "CHƯA CÓ ACTIVE SPRINT"}`,
+      "Bảng Kanban Sprint",
+      sprint ? (esc(sprint.goal || "Kéo thả thẻ công việc — đồng bộ thời gian thực qua SignalR.")) : "Chưa có Sprint đang chạy. Hãy vào mục Công việc tồn để bắt đầu một Sprint.",
+      `<button class="btn btn-light" data-view="backlog"><i class="bi bi-list-task me-1"></i> Backlog &amp; Sprint</button>${createTaskButton()}`
+    )}
+    <div class="review-note">
+      <i class="bi bi-shield-check"></i>
+      <span>${archived
+        ? "<strong>Dự án đang ở trạng thái Lưu trữ (Archived · BR-14).</strong> Toàn bộ thao tác chỉnh sửa đã khóa sang Chỉ đọc."
+        : `<strong>Cổng kiểm duyệt bắt buộc (BR-04) đang bật · Vai trò của bạn: ${esc(roleLabels[role] || role)}.</strong> ${role === "TeamMember" ? "Kéo thả sang Hoàn tất (Done) sẽ bị Backend chặn (403) — hãy nộp sang Chờ duyệt (In Review)." : role === "ProjectManager" ? "Bạn có quyền nhấn Duyệt (Approve) hoặc Từ chối (Reject) các thẻ ở cột Chờ duyệt." : "Bạn đang ở chế độ Viewer (chỉ xem & bình luận)."}`
+      }</span>
     </div>
-    <section class="projects-section"><div class="panel-header px-0 pt-3 pb-3"><div><h2 class="panel-title">Dự án của bạn</h2><p class="panel-subtitle">Theo dõi nhanh tiến độ của cả nhóm</p></div><button class="text-link" data-view="board">Tất cả dự án <i class="bi bi-arrow-right"></i></button></div>
-      <div class="project-grid">
-        <article class="project-card"><div class="project-card-top"><div class="project-card-name"><span class="project-card-icon violet-bg"><i class="bi bi-rocket-takeoff"></i></span>Ra mắt sản phẩm</div><i class="bi bi-three-dots"></i></div><div class="project-progress-label"><span>Tiến độ dự án</span><strong>68%</strong></div><div class="progress"><div class="progress-bar" style="width:68%"></div></div><div class="project-card-footer"><div class="avatar-stack"><span class="avatar avatar-user">JD</span><span class="avatar avatar-a">AM</span><span class="avatar avatar-b">SR</span><span class="avatar avatar-more">+3</span></div><span><i class="bi bi-check2-square"></i> ${total} việc</span><span><i class="bi bi-calendar3"></i> 28/03</span></div></article>
-        <article class="project-card"><div class="project-card-top"><div class="project-card-name"><span class="project-card-icon blue-bg"><i class="bi bi-window"></i></span>Làm mới website</div><i class="bi bi-three-dots"></i></div><div class="project-progress-label"><span>Tiến độ dự án</span><strong>42%</strong></div><div class="progress"><div class="progress-bar" style="width:42%;background:#56a5ed"></div></div><div class="project-card-footer"><div class="avatar-stack"><span class="avatar avatar-c">TK</span><span class="avatar avatar-a">AM</span><span class="avatar avatar-more">+2</span></div><span><i class="bi bi-check2-square"></i> 18 việc</span><span><i class="bi bi-calendar3"></i> 04/04</span></div></article>
-        <article class="project-card"><div class="project-card-top"><div class="project-card-name"><span class="project-card-icon orange-bg"><i class="bi bi-phone"></i></span>Ứng dụng di động</div><i class="bi bi-three-dots"></i></div><div class="project-progress-label"><span>Tiến độ dự án</span><strong>31%</strong></div><div class="progress"><div class="progress-bar" style="width:31%;background:#ef9c6a"></div></div><div class="project-card-footer"><div class="avatar-stack"><span class="avatar avatar-b">SR</span><span class="avatar avatar-user">JD</span><span class="avatar avatar-more">+4</span></div><span><i class="bi bi-check2-square"></i> 24 việc</span><span><i class="bi bi-calendar3"></i> 12/04</span></div></article>
+    <div class="board-toolbar">
+      <div class="board-info">
+        ${sprint ? `<span><i class="bi bi-calendar3 me-1"></i> ${esc(sprint.startDate)} → ${esc(sprint.endDate)}</span><span>·</span><span>${sprint.doneTasks}/${sprint.totalTasks} việc Done (${sprint.completedPoints}/${sprint.committedPoints} điểm)</span>` : `<span>Chưa kích hoạt Sprint nào</span>`}
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <div class="board-members" title="Thành viên đang trực tuyến">${presenceMarkup}</div>
+        ${isPmOrAbove() && sprint && !archived ? `<button class="btn btn-sm btn-light" data-open-complete-sprint="${esc(sprint.id)}"><i class="bi bi-flag-fill me-1"></i>Đóng Sprint</button>` : ""}
+      </div>
+    </div>
+    <div class="board-grid" style="grid-template-columns: repeat(${Math.max(4, cols.length)}, minmax(200px, 1fr));">
+      ${cols.map(colWrap => {
+        const c = colWrap.column;
+        const cTasks = colWrap.tasks || [];
+        const isLockedDone = c.columnCategory === "Done" && !isPmOrAbove();
+        return `<section class="board-column ${isLockedDone ? "locked-drop" : ""}" data-column-id="${esc(c.id)}" data-column-cat="${esc(c.columnCategory)}">
+          <header class="column-heading">
+            <span class="column-dot ${dotByCat(c.columnCategory)}"></span>
+            ${esc(c.name)}
+            ${isLockedDone ? `<i class="bi bi-lock-fill text-muted small" title="Chỉ PM mới được duyệt sang Done (BR-04)"></i>` : ""}
+            <span class="column-count">${cTasks.length}</span>
+            ${c.wipLimit ? `<span class="column-limit">WIP ${c.wipLimit}</span>` : ""}
+          </header>
+          <div class="task-list">
+            ${cTasks.length ? cTasks.map(t => renderBoardCard(t, c.columnCategory, archived)).join("") : `<div class="task-empty">Chưa có công việc</div>`}
+          </div>
+        </section>`;
+      }).join("")}
+    </div>`;
+  }
+
+  function renderBoardCard(t, colCat, archived) {
+    const canDrag = isMemberOrAbove() && !archived && !t.isLocked;
+    const isOverdue = t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "Done";
+    const assigneeName = t.assignee?.fullName || "Chưa gán";
+    const assigneeIni = t.assignee ? initials(t.assignee.fullName) : "?";
+    const typeIcon = t.taskType === "Story" ? "bookmark-star" : (t.taskType === "Bug" ? "bug" : "check2-square");
+
+    let quickBtns = "";
+    if (!archived && !t.isLocked) {
+      if (colCat === "InReview" && isPmOrAbove()) {
+        quickBtns = `
+          <button type="button" class="task-action-btn approve" data-approve-task="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-check2 me-1"></i>Duyệt</button>
+          <button type="button" class="task-action-btn reject" data-open-reject="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-x-lg me-1"></i>Từ chối</button>`;
+      } else if ((colCat === "InProgress" || colCat === "ToDo") && isMemberOrAbove()) {
+        quickBtns = `
+          <button type="button" class="task-action-btn submit-rev" data-submit-review="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-send me-1"></i>Nộp duyệt</button>
+          <button type="button" class="task-action-btn timer" data-start-timer="${esc(t.id)}"><i class="bi bi-play-fill"></i> Bấm giờ</button>`;
+      }
+    }
+
+    return `<article class="task-card" data-task-id="${esc(t.id)}" data-rv="${esc(t.rowVersion)}" draggable="${canDrag ? "true" : "false"}">
+      <div class="task-card-top">
+        <span class="task-type"><i class="bi bi-${typeIcon}"></i>${esc(typeLabels[t.taskType] || t.taskType)} · <span class="priority-label ${esc(t.priority)}">${esc(priorityLabels[t.priority] || t.priority)}</span></span>
+        <span class="task-id">${esc(t.taskCode)}</span>
+      </div>
+      <h3 class="task-title">${esc(t.title)}</h3>
+      <div class="task-tags">
+        ${(t.labels || []).map(l => `<span class="task-tag" style="background:${esc(l.colorHex)}18;color:${esc(l.colorHex)}">${esc(l.name)}</span>`).join("")}
+        ${t.storyPoints != null ? `<span class="task-tag">${t.storyPoints} pts</span>` : ""}
+        ${t.totalLoggedMinutes > 0 ? `<span class="task-tag tag-blue"><i class="bi bi-stopwatch me-1"></i>${formatMinutes(t.totalLoggedMinutes)}</span>` : ""}
+        ${t.reopenCount > 0 ? `<span class="task-tag tag-orange">Sửa lại ${t.reopenCount}x</span>` : ""}
+      </div>
+      <div class="task-card-footer">
+        <span class="task-due ${isOverdue ? "overdue" : ""}"><i class="bi bi-calendar3"></i>${formatDateShort(t.dueDate)}</span>
+        <span class="task-assignee"><span class="avatar ${avatarClass(t.assignee?.id)}">${esc(assigneeIni)}</span>${esc(assigneeName.split(" ").slice(-1)[0])}</span>
+      </div>
+      ${quickBtns ? `<div class="task-card-actions">${quickBtns}</div>` : ""}
+    </article>`;
+  }
+
+  function renderBacklog() {
+    const prj = currentProject();
+    if (!prj) return renderEmptyProjectPrompt();
+    const bl = state.backlogData;
+    const sprints = bl?.sprints || [];
+    const backlogTasks = (bl?.backlogTasks || []).filter(t => !state.searchTerm.trim() || `${t.taskCode} ${t.title}`.toLowerCase().includes(state.searchTerm.trim().toLowerCase()));
+    const archived = isProjectArchived();
+
+    const sprintOptions = sprints.map(s => `<option value="${esc(s.sprint.id)}">${esc(s.sprint.name)} (${esc(s.sprint.status)})</option>`).join("");
+
+    return `${pageHeading(
+      esc(prj.name.toUpperCase()),
+      "Product Backlog & Sprint Planning",
+      "Lập kế hoạch Sprint, kéo công việc vào Sprint, bắt đầu và đóng chu kỳ Sprint (Carry-over).",
+      `${isPmOrAbove() && !archived ? `<button class="btn btn-light" id="btn-open-new-sprint"><i class="bi bi-plus-circle me-1"></i>Tạo Sprint</button>` : ""}${createTaskButton()}`
+    )}
+    ${sprints.map(sw => {
+      const sp = sw.sprint;
+      const sTasks = (sw.tasks || []).filter(t => !state.searchTerm.trim() || `${t.taskCode} ${t.title}`.toLowerCase().includes(state.searchTerm.trim().toLowerCase()));
+      return `<section class="sprint-card-box">
+        <div class="sprint-card-head">
+          <div>
+            <strong>${esc(sp.name)}</strong>
+            <span class="status-pill ${esc(sp.status)} ms-2">${esc(sp.status)}</span>
+            <div class="small text-muted mt-1">${esc(sp.startDate)} → ${esc(sp.endDate)} ${sp.goal ? `· ${esc(sp.goal)}` : ""}</div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="small text-muted">${sTasks.length} việc · ${sTasks.reduce((acc, x) => acc + (x.storyPoints || 0), 0)} điểm</span>
+            ${isPmOrAbove() && !archived && sp.status === "Planned" ? `<button class="btn btn-sm btn-primary" data-start-sprint="${esc(sp.id)}"><i class="bi bi-play-fill me-1"></i>Bắt đầu Sprint</button>` : ""}
+            ${isPmOrAbove() && !archived && sp.status === "Active" ? `<button class="btn btn-sm btn-outline-primary" data-open-complete-sprint="${esc(sp.id)}"><i class="bi bi-flag-fill me-1"></i>Hoàn tất Sprint</button>` : ""}
+          </div>
+        </div>
+        <div class="backlog-table-wrap">
+          <table class="backlog-table">
+            <thead><tr><th>Công việc</th><th>Mã</th><th>Ưu tiên</th><th>Phụ trách</th><th>Trạng thái</th><th>Điểm</th>${isPmOrAbove() && !archived ? "<th></th>" : ""}</tr></thead>
+            <tbody>
+              ${sTasks.length ? sTasks.map(t => `<tr class="clickable-row" data-open-task="${esc(t.id)}">
+                <td><span class="backlog-task-name"><i class="bi bi-check2-square"></i>${esc(t.title)}</span></td>
+                <td>${esc(t.taskCode)}</td>
+                <td><span class="priority-label ${esc(t.priority)}">${esc(priorityLabels[t.priority] || t.priority)}</span></td>
+                <td>${esc(t.assignee?.fullName || "Chưa gán")}</td>
+                <td><span class="status-pill ${esc(t.status)}">${esc(statusLabels[t.status] || t.status)}</span></td>
+                <td>${t.storyPoints ?? "—"}</td>
+                ${isPmOrAbove() && !archived ? `<td><button type="button" class="btn btn-sm btn-light" data-remove-from-sprint="${esc(sp.id)}" data-task-id="${esc(t.id)}" title="Đẩy về Backlog"><i class="bi bi-arrow-down"></i></button></td>` : ""}
+              </tr>`).join("") : `<tr><td colspan="7" class="text-center text-muted py-3">Chưa có công việc trong Sprint này.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </section>`;
+    }).join("")}
+
+    <section class="panel">
+      <div class="panel-header">
+        <div><h2 class="panel-title">Product Backlog <span class="column-count ms-1">${backlogTasks.length}</span></h2><p class="panel-subtitle">Kho công việc chờ lập kế hoạch đưa vào Sprint</p></div>
+      </div>
+      <div class="backlog-table-wrap">
+        <table class="backlog-table">
+          <thead><tr><th>Công việc</th><th>Mã</th><th>Ưu tiên</th><th>Phụ trách</th><th>Điểm</th><th>Ước lượng</th>${isPmOrAbove() && !archived && sprints.length ? "<th>Chuyển vào Sprint</th>" : ""}</tr></thead>
+          <tbody>
+            ${backlogTasks.length ? backlogTasks.map(t => `<tr class="clickable-row" data-open-task="${esc(t.id)}">
+              <td><span class="backlog-task-name"><i class="bi bi-bookmark-star"></i>${esc(t.title)}</span></td>
+              <td>${esc(t.taskCode)}</td>
+              <td><span class="priority-label ${esc(t.priority)}">${esc(priorityLabels[t.priority] || t.priority)}</span></td>
+              <td>${esc(t.assignee?.fullName || "Chưa gán")}</td>
+              <td>${t.storyPoints ?? "—"}</td>
+              <td>${t.estimateHours != null ? `${t.estimateHours}g` : "—"}</td>
+              ${isPmOrAbove() && !archived && sprints.length ? `<td onclick="event.stopPropagation()">
+                <div class="d-flex gap-1">
+                  <select class="form-select form-select-sm" style="max-width:170px" data-target-sprint-for="${esc(t.id)}">${sprintOptions}</select>
+                  <button type="button" class="btn btn-sm btn-primary" data-add-to-sprint="${esc(t.id)}">Thêm</button>
+                </div>
+              </td>` : ""}
+            </tr>`).join("") : `<tr><td colspan="7"><div class="empty-search">Product Backlog đang trống.</div></td></tr>`}
+          </tbody>
+        </table>
       </div>
     </section>`;
-}
+  }
 
-function renderBoard() {
-  return `${pageHeading("RA MẮT SẢN PHẨM / SPRINT 04", "Bảng sprint", "Lên kế hoạch, theo dõi và cùng nhau hoàn thành công việc.", `<button class="btn btn-light" data-view="backlog"><i class="bi bi-list-task me-1"></i> Công việc tồn</button>${createTaskButton()}`)}
-    <div class="review-note"><i class="bi bi-shield-check"></i><span><strong>Đang bật quy trình duyệt.</strong> Thành viên chuyển việc sang Chờ duyệt; chỉ quản lý dự án mới có thể xác nhận Hoàn tất.</span></div>
-    <div class="board-toolbar"><div class="board-info"><span><i class="bi bi-calendar3 me-1"></i> 10/03 – 24/03</span><span>·</span><span> Mục tiêu sprint: Ra mắt trải nghiệm mới</span></div><div class="d-flex align-items-center gap-2"><div class="board-members"><span class="avatar avatar-user">JD</span><span class="avatar avatar-a">AM</span><span class="avatar avatar-b">SR</span><span class="avatar avatar-c">TK</span></div><button class="icon-button" aria-label="Tùy chọn bảng"><i class="bi bi-sliders2"></i></button></div></div>
-    <div class="board-grid">${columns.map(column => `<section class="board-column" data-status="${column.id}"><header class="column-heading"><span class="column-dot ${column.dot}"></span>${column.title}<span class="column-count" data-count="${column.id}">0</span>${column.limit ? `<span class="column-limit">${column.limit}</span>` : ""}</header><div class="task-list" data-task-list="${column.id}"></div></section>`).join("")}</div>`;
-}
+  function renderMyTasks() {
+    const list = state.myTasks || [];
+    const open = list.filter(t => t.status !== "Done" && t.status !== "Cancelled");
+    const overdue = open.filter(t => t.isOverdue);
+    const review = open.filter(t => t.status === "InReview");
+    const done = list.filter(t => t.status === "Done");
 
-function renderBacklog() {
-  const visible = filteredTasks();
-  const rows = visible.map(task => `<tr><td><span class="backlog-task-name"><i class="bi bi-${task.type === "Story" ? "bookmark-star" : "check2-square"}"></i>${escapeHtml(task.title)}</span></td><td>${escapeHtml(task.id)}</td><td><span class="priority-label ${escapeHtml(task.priority)}">${escapeHtml(priorityLabels[task.priority] || task.priority)}</span></td><td><span class="task-assignee"><span class="avatar ${escapeHtml(task.avatar)}">${escapeHtml(task.initials)}</span>${escapeHtml(task.assignee)}</span></td><td><span class="task-tag ${task.status === "done" ? "tag-green" : task.status === "review" ? "tag-orange" : ""}">${escapeHtml(columns.find(column => column.id === task.status)?.title || "Cần làm")}</span></td><td>${escapeHtml(task.due)}</td></tr>`).join("");
-  return `${pageHeading("RA MẮT SẢN PHẨM", "Danh sách công việc", "Sắp xếp ý tưởng và chọn việc cần ưu tiên tiếp theo.", `<button class="date-pill"><i class="bi bi-filter"></i> Bộ lọc</button>${createTaskButton()}`)}
-    <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Công việc <span class="column-count ms-1">${visible.length}</span></h2><p class="panel-subtitle">Các việc đã được ưu tiên cho những sprint sắp tới</p></div><button class="icon-button" aria-label="Thêm tùy chọn"><i class="bi bi-three-dots"></i></button></div>
-      <div class="backlog-table-wrap"><table class="backlog-table"><thead><tr><th>Công việc</th><th>Mã</th><th>Ưu tiên</th><th>Người phụ trách</th><th>Trạng thái</th><th>Hạn hoàn thành</th></tr></thead><tbody>${rows || `<tr><td colspan="6"><div class="empty-search">Không tìm thấy công việc phù hợp.</div></td></tr>`}</tbody></table></div></section>`;
-}
+    return `${pageHeading("KHÔNG GIAN CÁ NHÂN", "Việc của tôi", `Tổng hợp toàn bộ công việc được giao cho ${esc(state.user?.fullName || "")} xuyên suốt mọi Workspace/Dự án.`, createTaskButton())}
+      <div class="stats-grid">
+        <article class="stat-card"><div class="stat-top"><span>Đang mở</span><span class="stat-icon violet"><i class="bi bi-person-check"></i></span></div><div class="stat-value">${open.length}</div><div class="stat-foot">Cần bạn xử lý</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Quá hạn</span><span class="stat-icon orange"><i class="bi bi-alarm"></i></span></div><div class="stat-value">${overdue.length}</div><div class="stat-foot">Cần ưu tiên gấp</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Chờ duyệt</span><span class="stat-icon blue"><i class="bi bi-eye"></i></span></div><div class="stat-value">${review.length}</div><div class="stat-foot">Đang chờ PM kiểm duyệt</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Đã hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${done.length}</div><div class="stat-foot">Đã được PM duyệt Done</div></article>
+      </div>
+      <section class="panel">
+        <div class="panel-header"><div><h2 class="panel-title">Danh sách công việc của bạn</h2><p class="panel-subtitle">Nhấn vào dòng để mở chi tiết, bấm giờ hoặc nộp duyệt</p></div></div>
+        <div class="backlog-table-wrap">
+          <table class="backlog-table">
+            <thead><tr><th>Công việc</th><th>Mã</th><th>Dự án</th><th>Ưu tiên</th><th>Trạng thái</th><th>Giờ log</th><th>Hạn chót</th></tr></thead>
+            <tbody>
+              ${list.length ? list.map(t => `<tr class="clickable-row" data-open-task="${esc(t.taskId)}">
+                <td><span class="backlog-task-name"><i class="bi bi-check2-square"></i>${esc(t.title)}</span></td>
+                <td>${esc(t.taskCode)}</td>
+                <td>${esc(t.projectName)}</td>
+                <td><span class="priority-label ${esc(t.priority)}">${esc(priorityLabels[t.priority] || t.priority)}</span></td>
+                <td><span class="status-pill ${esc(t.status)}">${esc(statusLabels[t.status] || t.status)}</span></td>
+                <td>${formatMinutes(t.totalLoggedMinutes)}</td>
+                <td class="${t.isOverdue ? "text-danger fw-bold" : ""}">${formatDateShort(t.dueDate)}</td>
+              </tr>`).join("") : `<tr><td colspan="7"><div class="empty-search">Bạn chưa được giao công việc nào.</div></td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </section>`;
+  }
 
-function renderMyTasks() {
-  const visible = filteredTasks().filter(task => task.assignee === "Jordan Davis" && task.status !== "done");
-  return `${pageHeading("KHÔNG GIAN CỦA BẠN", "Việc của tôi", "Tập trung vào những việc đang cần bạn xử lý.", `<button class="filter-select btn btn-light"><i class="bi bi-filter me-1"></i> Việc chưa hoàn tất</button>${createTaskButton()}`)}
+  function renderReports() {
+    const prj = currentProject();
+    if (!prj) return renderEmptyProjectPrompt();
+    const ov = state.overviewData;
+    const bd = state.burndownData;
+    const vel = state.velocityData;
+    const wl = state.workloadData;
+    const ts = state.timesheetData;
+    const pct = ov?.totalTasks ? Math.round((ov.doneTasks / ov.totalTasks) * 100) : 0;
+
+    const velSprints = vel?.sprints || [];
+    const maxPts = Math.max(1, ...velSprints.map(s => Math.max(s.committedPoints || 0, s.completedPoints || 0)));
+
+    return `${pageHeading(
+      esc(prj.name.toUpperCase()),
+      "Báo cáo Agile & Timesheet",
+      "Burn-down Chart, Team Velocity, phân bổ tải thành viên và đối chiếu Estimate vs Actual.",
+      isPmOrAbove()
+        ? `<button class="btn btn-light" data-export-report="csv"><i class="bi bi-filetype-csv me-1"></i>Xuất CSV</button><button class="btn btn-primary" data-export-report="xlsx"><i class="bi bi-file-earmark-excel me-1"></i>Xuất Excel (.xlsx)</button>`
+        : ""
+    )}
     <div class="stats-grid">
-      <article class="stat-card"><div class="stat-top"><span>Được giao cho bạn</span><span class="stat-icon violet"><i class="bi bi-person-check"></i></span></div><div class="stat-value">${visible.length}</div><div class="stat-foot">Việc đang mở trong các dự án</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Đến hạn hôm nay</span><span class="stat-icon orange"><i class="bi bi-alarm"></i></span></div><div class="stat-value">${visible.filter(task => task.due === "Hôm nay").length}</div><div class="stat-foot">Tiếp tục giữ nhịp làm việc</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Chờ duyệt</span><span class="stat-icon blue"><i class="bi bi-eye"></i></span></div><div class="stat-value">${visible.filter(task => task.status === "review").length}</div><div class="stat-foot">Đã gửi để quản lý phê duyệt</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Hoàn tất sprint này</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${tasks.filter(task => task.assignee === "Jordan Davis" && task.status === "done").length}</div><div class="stat-foot">Bạn đang làm rất tốt</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Velocity trung bình</span><span class="stat-icon violet"><i class="bi bi-lightning-charge"></i></span></div><div class="stat-value">${vel?.averageCompletedPoints || 0} <span class="stat-change">điểm/sprint</span></div><div class="stat-foot">Dựa trên các Sprint đã đóng</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Tỷ lệ hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${pct}%</div><div class="stat-foot">${ov?.doneTasks || 0}/${ov?.totalTasks || 0} công việc Done</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Tổng giờ thực tế</span><span class="stat-icon blue"><i class="bi bi-stopwatch"></i></span></div><div class="stat-value">${ts?.totalLoggedHours || 0}g</div><div class="stat-foot">Ước lượng: ${ts?.totalEstimateHours || 0}g</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Tỷ lệ từ chối duyệt</span><span class="stat-icon orange"><i class="bi bi-arrow-counterclockwise"></i></span></div><div class="stat-value">${ov?.rejectionRatePercent || 0}%</div><div class="stat-foot">${ov?.rejectedReviews || 0} lần Reject / ${ov?.totalReviews || 0} lượt duyệt</div></article>
     </div>
-    <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Công việc đang mở</h2><p class="panel-subtitle">Các việc được giao cho Jordan Davis</p></div><button class="icon-button" aria-label="Thêm tùy chọn"><i class="bi bi-three-dots"></i></button></div><div class="backlog-table-wrap"><table class="backlog-table"><thead><tr><th>Công việc</th><th>Mã</th><th>Ưu tiên</th><th>Dự án</th><th>Trạng thái</th><th>Hạn hoàn thành</th></tr></thead><tbody>${visible.map(task => `<tr><td><span class="backlog-task-name"><i class="bi bi-check2-square"></i>${escapeHtml(task.title)}</span></td><td>${escapeHtml(task.id)}</td><td><span class="priority-label ${escapeHtml(task.priority)}">${escapeHtml(priorityLabels[task.priority] || task.priority)}</span></td><td>Ra mắt sản phẩm</td><td><span class="task-tag ${task.status === "review" ? "tag-orange" : task.status === "progress" ? "tag-blue" : ""}">${escapeHtml(columns.find(column => column.id === task.status)?.title || "Cần làm")}</span></td><td>${escapeHtml(task.due)}</td></tr>`).join("") || `<tr><td colspan="6"><div class="empty-search">Bạn đã xử lý hết việc rồi. Hãy tận hưởng chút thời gian nghỉ nhé!</div></td></tr>`}</tbody></table></div></section>`;
-}
 
-function renderReports() {
-  const completed = tasks.filter(task => task.status === "done").length;
-  const values = [42, 58, 48, 73, 62, 88, 70, 96, 78, 100, 84, 94];
-  const counts = getTaskCounts();
-  return `${pageHeading("RA MẮT SẢN PHẨM", "Báo cáo sprint", "Theo dõi nhịp độ và kết quả làm việc của cả nhóm.", `<button class="date-pill"><i class="bi bi-calendar3"></i> Sprint 04 <i class="bi bi-chevron-down"></i></button><button class="btn btn-light"><i class="bi bi-download me-1"></i> Xuất báo cáo</button>`)}
-    <div class="stats-grid">
-      <article class="stat-card"><div class="stat-top"><span>Tốc độ hoàn thành</span><span class="stat-icon violet"><i class="bi bi-lightning-charge"></i></span></div><div class="stat-value">34 <span class="stat-change">+ 12%</span></div><div class="stat-foot">Điểm công việc đã hoàn thành</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Tỷ lệ hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${tasks.length ? Math.round(completed / tasks.length * 100) : 0}%</div><div class="stat-foot">Công việc đã hoàn tất trong sprint</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Thời gian thực hiện</span><span class="stat-icon blue"><i class="bi bi-stopwatch"></i></span></div><div class="stat-value">2,4 <span class="stat-change">ngày TB</span></div><div class="stat-foot">Từ lúc bắt đầu đến khi hoàn tất</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Thời gian duyệt</span><span class="stat-icon orange"><i class="bi bi-eye"></i></span></div><div class="stat-value">4,2 <span class="stat-change" style="color:#9296a7">giờ TB</span></div><div class="stat-foot">Thời gian chờ phê duyệt</div></article>
+    <div class="report-grid mb-3">
+      <section class="panel">
+        <div class="panel-header"><div><h2 class="panel-title">Sprint Burn-down Chart</h2><p class="panel-subtitle">${bd ? esc(bd.sprintName) : "Chưa có dữ liệu"}</p></div></div>
+        <div class="p-3">${renderBurndownSvg(bd)}</div>
+      </section>
+      <section class="panel">
+        <div class="panel-header"><div><h2 class="panel-title">Team Velocity (Cam kết vs Hoàn thành)</h2><p class="panel-subtitle">Story Points qua các Sprint</p></div></div>
+        <div class="report-chart">
+          ${velSprints.length ? `
+            <div class="report-bars">
+              ${velSprints.map(s => `
+                <div class="report-bar-group" title="${esc(s.sprintName)}: Cam kết ${s.committedPoints}, Hoàn thành ${s.completedPoints}">
+                  <span class="report-bar" style="height:${Math.max(8, Math.round((s.committedPoints / maxPts) * 100))}%"></span>
+                  <span class="report-bar primary" style="height:${Math.max(8, Math.round((s.completedPoints / maxPts) * 100))}%"></span>
+                </div>`).join("")}
+            </div>
+            <div class="report-labels">${velSprints.map(s => `<span>${esc(s.sprintName.split("-")[0].trim())}</span>`).join("")}</div>`
+            : `<div class="p-4 text-center text-muted small">Chưa có Sprint nào.</div>`}
+        </div>
+      </section>
     </div>
+
     <div class="report-grid">
-      <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Biểu đồ burndown sprint</h2><p class="panel-subtitle">Điểm công việc còn lại · Sprint 04</p></div><button class="icon-button" aria-label="Tùy chọn biểu đồ"><i class="bi bi-three-dots"></i></button></div><div class="report-chart"><div class="report-bars">${values.map((height, index) => `<div class="report-bar-group"><span class="report-bar primary" style="height:${height}%"></span><span class="report-bar" style="height:${Math.max(10, 100 - index * 6)}%"></span></div>`).join("")}</div><div class="report-labels"><span>10/03</span><span>13/03</span><span>16/03</span><span>19/03</span><span>22/03</span></div></div></section>
-      <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Khối lượng công việc</h2><p class="panel-subtitle">Số việc theo trạng thái hiện tại</p></div></div>
-        ${columns.map(column => `<div class="report-stat"><span><i class="column-dot ${column.dot} d-inline-block me-2"></i>${column.title}</span><strong>${counts[column.id] || 0} việc</strong></div>`).join("")}
-        <div class="report-stat"><span>Năng lực nhóm đã sử dụng</span><strong>78%</strong></div>
+      <section class="panel">
+        <div class="panel-header"><div><h2 class="panel-title">Phân bổ khối lượng (Workload)</h2><p class="panel-subtitle">Chưa phân công: ${wl?.unassignedTasks || 0} việc</p></div></div>
+        <div class="backlog-table-wrap">
+          <table class="backlog-table">
+            <thead><tr><th>Thành viên</th><th>Vai trò</th><th>Giao / Xong</th><th>Điểm</th><th>Ước lượng</th><th>Thực tế</th></tr></thead>
+            <tbody>
+              ${(wl?.members || []).map(m => `<tr>
+                <td><strong>${esc(m.user.fullName)}</strong></td>
+                <td>${esc(roleLabels[m.role] || m.role)}</td>
+                <td>${m.assignedTasks} / <strong class="text-success">${m.doneTasks}</strong></td>
+                <td>${m.assignedStoryPoints}</td>
+                <td>${m.estimateHours}g</td>
+                <td><strong>${m.loggedHours}g</strong></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header"><div><h2 class="panel-title">Timesheet: Estimate vs Actual</h2><p class="panel-subtitle">Cảnh báo công việc vượt giờ ước lượng</p></div></div>
+        <div class="backlog-table-wrap">
+          <table class="backlog-table">
+            <thead><tr><th>Mã</th><th>Công việc</th><th>Ước lượng</th><th>Thực tế</th><th>Chênh lệch</th></tr></thead>
+            <tbody>
+              ${(ts?.estimateVsActual || []).slice(0, 10).map(item => `<tr class="clickable-row" data-open-task="${esc(item.taskId)}">
+                <td>${esc(item.taskCode)}</td>
+                <td class="text-truncate" style="max-width:190px">${esc(item.title)}</td>
+                <td>${item.estimateHours}g</td>
+                <td><strong>${item.loggedHours}g</strong></td>
+                <td class="${item.isOverEstimate ? "text-danger fw-bold" : "text-success"}">${item.varianceHours > 0 ? `+${item.varianceHours}g` : `${item.varianceHours}g`}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>`;
-}
-
-function renderBoardTasks() {
-  const visible = filteredTasks();
-  columns.forEach(column => {
-    const columnTasks = visible.filter(task => task.status === column.id);
-    const list = document.querySelector(`[data-task-list="${column.id}"]`);
-    const count = document.querySelector(`[data-count="${column.id}"]`);
-    if (list) list.innerHTML = columnTasks.map(taskMarkup).join("") || `<div class="task-empty">Chưa có công việc</div>`;
-    if (count) count.textContent = columnTasks.length;
-  });
-}
-
-function render() {
-  const renderers = { overview: renderOverview, board: renderBoard, backlog: renderBacklog, "my-tasks": renderMyTasks, reports: renderReports };
-  document.getElementById("view-content").innerHTML = renderers[activeView]();
-  document.getElementById("breadcrumb-current").textContent = viewTitles[activeView];
-  document.querySelectorAll(".side-nav .nav-link").forEach(link => link.classList.toggle("active", link.dataset.view === activeView));
-  document.getElementById("my-task-count").textContent = tasks.filter(task => task.assignee === "Jordan Davis" && task.status !== "done").length;
-  if (activeView === "board") renderBoardTasks();
-}
-
-function showToast(message) {
-  document.getElementById("toast-message").textContent = message;
-  toast.show();
-}
-
-function setView(view) {
-  if (!viewTitles[view]) return;
-  activeView = view;
-  render();
-  document.getElementById("sidebar").classList.remove("open");
-  document.getElementById("sidebar-backdrop").classList.remove("visible");
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-document.addEventListener("click", event => {
-  const viewButton = event.target.closest("[data-view]");
-  if (viewButton) {
-    setView(viewButton.dataset.view);
-    return;
   }
-  if (event.target.closest("[data-create-task]")) {
-    document.getElementById("task-form").reset();
-    taskModal.show();
+
+  function renderAdmin() {
+    if (state.user?.systemRole !== "SystemAdmin") {
+      return `<div class="panel p-5 text-center text-muted">Trang này chỉ dành cho System Admin.</div>`;
+    }
+    const d = state.adminData?.dashboard;
+    const users = state.adminData?.users || [];
+    const audits = state.adminData?.audits || [];
+
+    return `${pageHeading("QUẢN TRỊ HỆ THỐNG", "System Admin Console", "Giám sát toàn nền tảng, khóa/mở tài khoản tức thì (ForceLogout) và tra cứu Audit Log.")}
+      <div class="stats-grid">
+        <article class="stat-card"><div class="stat-top"><span>Người dùng</span><span class="stat-icon violet"><i class="bi bi-people"></i></span></div><div class="stat-value">${d?.totalUsers || 0}<span class="stat-change">${d?.activeUsers || 0} Active</span></div><div class="stat-foot">${d?.suspendedUsers || 0} bị khóa · ${d?.pendingUsers || 0} chờ xác thực</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Workspaces / Dự án</span><span class="stat-icon blue"><i class="bi bi-building"></i></span></div><div class="stat-value">${d?.totalWorkspaces || 0} / ${d?.totalProjects || 0}</div><div class="stat-foot">${d?.archivedProjects || 0} dự án Archived</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Công việc / TimeLogs</span><span class="stat-icon green"><i class="bi bi-check2-all"></i></span></div><div class="stat-value">${d?.totalTasks || 0}</div><div class="stat-foot">${d?.totalTimeLogs || 0} nhật ký thời gian</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Realtime / Lưu trữ</span><span class="stat-icon orange"><i class="bi bi-hdd"></i></span></div><div class="stat-value">${d?.activeRealtimeConnections || 0}</div><div class="stat-foot">${((d?.totalStorageBytes || 0) / 1024).toFixed(1)} KB tệp đính kèm</div></article>
+      </div>
+      <div class="report-grid">
+        <section class="panel">
+          <div class="panel-header"><div><h2 class="panel-title">Quản lý tài khoản</h2><p class="panel-subtitle">Khóa tài khoản sẽ thu hồi Refresh Token &amp; ngắt phiên SignalR ngay lập tức</p></div></div>
+          <div class="backlog-table-wrap">
+            <table class="backlog-table">
+              <thead><tr><th>Người dùng</th><th>Vai trò</th><th>Trạng thái</th><th>Hành động</th></tr></thead>
+              <tbody>
+                ${users.map(u => `<tr>
+                  <td><strong>${esc(u.fullName)}</strong><div class="small text-muted">${esc(u.email)}</div></td>
+                  <td>${esc(u.systemRole)}</td>
+                  <td><span class="status-pill ${esc(u.status)}">${esc(u.status)}</span></td>
+                  <td>${u.id !== state.user.id
+                    ? (u.status === "Suspended"
+                      ? `<button class="btn btn-sm btn-outline-success" data-admin-user-status="${esc(u.id)}" data-next-status="Active">Mở khóa</button>`
+                      : `<button class="btn btn-sm btn-outline-danger" data-admin-user-status="${esc(u.id)}" data-next-status="Suspended">Khóa</button>`)
+                    : `<span class="small text-muted">Hiện tại</span>`}</td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-header"><div><h2 class="panel-title">System Audit Logs</h2><p class="panel-subtitle">25 sự kiện bảo mật &amp; quản trị gần nhất</p></div></div>
+          <div class="backlog-table-wrap">
+            <table class="backlog-table">
+              <thead><tr><th>Hành động</th><th>Người thực hiện</th><th>Thời gian</th></tr></thead>
+              <tbody>
+                ${audits.map(a => `<tr>
+                  <td><strong>${esc(a.action)}</strong><div class="small text-muted">${esc(a.targetEntity || "")}</div></td>
+                  <td>${esc(a.actorEmail || "—")}</td>
+                  <td>${formatDateTime(a.createdAt)}</td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>`;
   }
-});
 
-document.getElementById("global-search").addEventListener("input", event => {
-  searchTerm = event.target.value;
-  if (["board", "backlog", "my-tasks"].includes(activeView)) render();
-});
+  function render() {
+    const renderers = {
+      overview: renderOverview,
+      board: renderBoard,
+      backlog: renderBacklog,
+      "my-tasks": renderMyTasks,
+      reports: renderReports,
+      admin: renderAdmin
+    };
+    document.getElementById("view-content").innerHTML = (renderers[state.activeView] || renderOverview)();
+    document.getElementById("breadcrumb-current").textContent = viewTitles[state.activeView] || "Tổng quan";
+    document.querySelectorAll(".side-nav .nav-link").forEach(link => {
+      link.classList.toggle("active", link.dataset.view === state.activeView);
+    });
+  }
 
-document.getElementById("task-form").addEventListener("submit", event => {
-  event.preventDefault();
-  const title = document.getElementById("task-title").value.trim();
-  if (!title) return;
-  const assignee = document.getElementById("task-assignee").value;
-  const names = {
-    "Jordan Davis": ["JD", "avatar-user"], "Alex Morgan": ["AM", "avatar-a"],
-    "Sam Rivera": ["SR", "avatar-b"], "Taylor Kim": ["TK", "avatar-c"]
-  };
-  const [initials, avatar] = names[assignee];
-  const nextId = `ALG-${Math.max(0, ...tasks.map(task => Number(task.id.replace("ALG-", "")) || 0)) + 1}`;
-  tasks.unshift({ id: nextId, title, type: "Task", status: "todo", priority: document.getElementById("task-priority").value, assignee, initials, avatar, due: "24/03", tags: ["Sản phẩm"] });
-  saveTasks();
-  taskModal.hide();
-  render();
-  showToast(`Đã tạo ${nextId} và thêm vào Cần làm.`);
-});
-
-document.addEventListener("dragstart", event => {
-  const card = event.target.closest(".task-card");
-  if (!card || activeView !== "board") return;
-  draggedTaskId = card.dataset.taskId;
-  card.classList.add("dragging");
-  event.dataTransfer.effectAllowed = "move";
-  event.dataTransfer.setData("text/plain", draggedTaskId);
-});
-document.addEventListener("dragend", event => {
-  event.target.closest(".task-card")?.classList.remove("dragging");
-  document.querySelectorAll(".board-column").forEach(column => column.classList.remove("drag-over"));
-});
-document.addEventListener("dragover", event => {
-  const column = event.target.closest(".board-column");
-  if (!column || activeView !== "board") return;
-  event.preventDefault();
-  column.classList.add("drag-over");
-});
-document.addEventListener("dragleave", event => {
-  const column = event.target.closest(".board-column");
-  if (column && !column.contains(event.relatedTarget)) column.classList.remove("drag-over");
-});
-document.addEventListener("drop", event => {
-  const column = event.target.closest(".board-column");
-  if (!column || !draggedTaskId) return;
-  event.preventDefault();
-  const targetStatus = column.dataset.status;
-  const task = tasks.find(item => item.id === draggedTaskId);
-  if (!task) return;
-  if (targetStatus === "done" && task.status !== "review") {
-    showToast("Hãy chuyển công việc sang Chờ duyệt trước khi xác nhận Hoàn tất.");
-  } else {
-    task.status = targetStatus;
-    saveTasks();
+  async function setView(view) {
+    if (!viewTitles[view]) return;
+    state.activeView = view;
+    document.getElementById("sidebar").classList.remove("open");
+    document.getElementById("sidebar-backdrop").classList.remove("visible");
+    await loadCurrentViewData();
     render();
-    showToast(`Đã chuyển ${task.id} sang ${columns.find(item => item.id === targetStatus).title}.`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  draggedTaskId = null;
-});
 
-document.getElementById("mobile-menu").addEventListener("click", () => {
-  document.getElementById("sidebar").classList.add("open");
-  document.getElementById("sidebar-backdrop").classList.add("visible");
-});
-document.getElementById("sidebar-backdrop").addEventListener("click", () => {
-  document.getElementById("sidebar").classList.remove("open");
-  document.getElementById("sidebar-backdrop").classList.remove("visible");
-});
-document.addEventListener("keydown", event => {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-    event.preventDefault();
-    document.getElementById("global-search").focus();
+  // --- Full Task Detail Modal ---
+  async function openTaskDetail(taskId) {
+    try {
+      state.openTaskId = taskId;
+      await rt.joinTask(taskId);
+      await refreshOpenTaskDetail();
+      modals.taskDetail.show();
+    } catch (err) {
+      handleError(err);
+    }
   }
-});
 
-document.getElementById("current-year").textContent = new Date().getFullYear();
-toast = bootstrap.Toast.getOrCreateInstance(document.getElementById("app-toast"), { delay: 3200 });
-taskModal = bootstrap.Modal.getOrCreateInstance(document.getElementById("task-modal"));
-render();
+  async function refreshOpenTaskDetail() {
+    if (!state.openTaskId) return;
+    const taskId = state.openTaskId;
+    const [detailRes, commentsRes, attachRes, logsRes, actRes] = await Promise.all([
+      api.get(`/tasks/${taskId}`),
+      api.get(`/tasks/${taskId}/comments?page=1&pageSize=50`),
+      api.get(`/tasks/${taskId}/attachments`),
+      api.get(`/tasks/${taskId}/time-logs`),
+      api.get(`/tasks/${taskId}/activities?page=1&pageSize=20`)
+    ]);
+    state.openTaskDetail = {
+      task: detailRes.data,
+      comments: commentsRes.data || [],
+      attachments: attachRes.data || [],
+      timeLogs: logsRes.data || [],
+      activities: actRes.data || []
+    };
+    renderTaskDetailModal();
+  }
+
+  function renderTaskDetailModal() {
+    const d = state.openTaskDetail;
+    if (!d) return;
+    const t = d.task;
+    const archived = isProjectArchived();
+    const canEdit = isMemberOrAbove() && !archived && !t.isLocked;
+    const canReview = isPmOrAbove() && !archived && !t.isLocked;
+
+    let reviewBar = "";
+    if (t.isLocked) {
+      reviewBar = `<div class="alert alert-secondary py-2 px-3 small mb-3"><i class="bi bi-lock-fill me-1"></i>Công việc đã hoàn tất trong Sprint đã đóng và bị khóa chỉnh sửa (BR-06).</div>`;
+    } else if (t.status === "InReview") {
+      reviewBar = canReview
+        ? `<div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3">
+            <span class="small"><strong>Đang chờ PM kiểm duyệt (In Review)</strong></span>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-sm btn-success" data-approve-task="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-check2-circle me-1"></i>Duyệt hoàn thành (Done)</button>
+              <button type="button" class="btn btn-sm btn-danger" data-open-reject="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-x-circle me-1"></i>Từ chối (Reject)</button>
+            </div>
+          </div>`
+        : `<div class="alert alert-warning py-2 px-3 small mb-3"><i class="bi bi-hourglass-split me-1"></i>Công việc đang ở trạng thái <strong>In Review</strong>, chờ Project Manager duyệt.</div>`;
+    } else if (t.status === "Done" && canReview) {
+      reviewBar = `<div class="alert alert-success d-flex align-items-center justify-content-between py-2 px-3 mb-3">
+        <span class="small"><i class="bi bi-check-circle-fill me-1"></i>Đã được duyệt bởi <strong>${esc(t.reviewedBy?.fullName || "PM")}</strong> (${formatDateTime(t.completedAt)}).</span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-reopen-task="${esc(t.id)}" data-rv="${esc(t.rowVersion)}">Mở lại (Reopen)</button>
+      </div>`;
+    } else if (canEdit && t.status !== "Done" && t.status !== "Cancelled") {
+      reviewBar = `<div class="d-flex flex-wrap gap-2 mb-3">
+        <button type="button" class="btn btn-sm btn-warning" data-submit-review="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-send me-1"></i>Nộp kiểm duyệt (In Review)</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" data-start-timer="${esc(t.id)}"><i class="bi bi-stopwatch me-1"></i>Bấm giờ Work Timer</button>
+      </div>`;
+    }
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    document.getElementById("task-detail-content").innerHTML = `
+      <div class="modal-header border-bottom">
+        <div>
+          <span class="eyebrow">${esc(t.taskCode)} · ${esc(typeLabels[t.taskType] || t.taskType)} · <span class="status-pill ${esc(t.status)}">${esc(statusLabels[t.status] || t.status)}</span></span>
+          <h2 class="modal-title">${esc(t.title)}</h2>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          ${isPmOrAbove() && !archived && !t.isLocked ? `<button type="button" class="btn btn-sm btn-outline-danger" data-delete-task="${esc(t.id)}" title="Xóa mềm công việc"><i class="bi bi-trash"></i></button>` : ""}
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+      </div>
+      <div class="modal-body">
+        ${reviewBar}
+        <div class="task-detail-grid">
+          <div>
+            <div class="detail-section">
+              <h6>Mô tả</h6>
+              <p class="mb-0 small" style="white-space:pre-wrap">${esc(t.description || "Chưa có mô tả chi tiết.")}</p>
+            </div>
+
+            <div class="detail-section">
+              <h6>Đầu việc con / Subtasks (${t.subtasks.filter(s => s.isCompleted).length}/${t.subtasks.length})</h6>
+              <div class="mb-2">
+                ${t.subtasks.map(s => `
+                  <div class="d-flex align-items-center justify-content-between py-1 border-bottom">
+                    <label class="d-flex align-items-center gap-2 small mb-0" style="cursor:pointer">
+                      <input type="checkbox" class="form-check-input mt-0" data-toggle-subtask="${esc(s.id)}" data-task-id="${esc(t.id)}" ${s.isCompleted ? "checked" : ""} ${canEdit ? "" : "disabled"}>
+                      <span class="${s.isCompleted ? "text-decoration-line-through text-muted" : ""}">${esc(s.title)}</span>
+                    </label>
+                    ${canEdit ? `<button type="button" class="btn btn-sm text-danger p-0 border-0" data-delete-subtask="${esc(s.id)}" data-task-id="${esc(t.id)}"><i class="bi bi-x"></i></button>` : ""}
+                  </div>`).join("") || `<div class="small text-muted">Chưa có Subtask.</div>`}
+              </div>
+              ${canEdit ? `<form class="d-flex gap-2 mt-2" id="subtask-add-form" data-task-id="${esc(t.id)}">
+                <input class="form-control form-control-sm" id="subtask-title-input" placeholder="Thêm đầu việc con..." required>
+                <button class="btn btn-sm btn-primary" type="submit">Thêm</button>
+              </form>` : ""}
+            </div>
+
+            <div class="detail-section">
+              <h6>Tệp đính kèm minh chứng (${d.attachments.length})</h6>
+              <div class="mb-2">
+                ${d.attachments.map(a => `
+                  <div class="d-flex align-items-center justify-content-between py-1 border-bottom small">
+                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-download-att="${esc(a.id)}" data-att-name="${esc(a.fileName)}">
+                      <i class="bi bi-paperclip me-1"></i>${esc(a.fileName)} <span class="text-muted">(${(a.fileSizeBytes / 1024).toFixed(1)} KB)</span>
+                    </button>
+                    ${canEdit ? `<button type="button" class="btn btn-sm text-danger p-0 border-0" data-delete-att="${esc(a.id)}"><i class="bi bi-trash"></i></button>` : ""}
+                  </div>`).join("") || `<div class="small text-muted">Chưa có tệp đính kèm.</div>`}
+              </div>
+              ${canEdit ? `<div class="d-flex gap-2 mt-2">
+                <input type="file" class="form-control form-control-sm" id="att-file-input">
+                <button type="button" class="btn btn-sm btn-light" id="btn-upload-att" data-task-id="${esc(t.id)}">Tải lên</button>
+              </div>` : ""}
+            </div>
+
+            <div class="detail-section">
+              <h6>Thảo luận &amp; @mention (${d.comments.length})</h6>
+              <div id="typing-indicator" class="small text-primary mb-1 d-none"></div>
+              <div class="mb-2">
+                ${d.comments.map(c => `
+                  <div class="comment-item ${c.isSystemComment ? "system-comment" : ""}">
+                    <div class="d-flex justify-content-between mb-1">
+                      <strong>${esc(c.author.fullName)} ${c.isSystemComment ? `<span class="badge bg-danger-subtle text-danger ms-1">Hệ thống</span>` : ""}</strong>
+                      <small class="text-muted">${formatDateTime(c.createdAt)}</small>
+                    </div>
+                    <div style="white-space:pre-wrap">${esc(c.content)}</div>
+                  </div>`).join("") || `<div class="small text-muted">Chưa có bình luận nào.</div>`}
+              </div>
+              ${!archived ? `<form id="comment-add-form" data-task-id="${esc(t.id)}">
+                <textarea class="form-control form-control-sm mb-2" id="comment-content-input" rows="2" placeholder="Viết bình luận... (hỗ trợ @pm@aligno.vn)" required></textarea>
+                <button type="submit" class="btn btn-sm btn-primary">Gửi bình luận</button>
+              </form>` : ""}
+            </div>
+          </div>
+
+          <div>
+            <div class="detail-section">
+              <h6>Thông tin chi tiết</h6>
+              <div class="small d-grid gap-2">
+                <div class="d-flex justify-content-between"><span class="text-muted">Phụ trách:</span><strong>${esc(t.assignee?.fullName || "Chưa gán")}</strong></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Người tạo:</span><span>${esc(t.reporter.fullName)}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Ưu tiên:</span><span class="priority-label ${esc(t.priority)}">${esc(priorityLabels[t.priority] || t.priority)}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Sprint:</span><span>${esc(t.sprintName || "Product Backlog")}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Story Points:</span><strong>${t.storyPoints ?? "—"}</strong></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Ước lượng / Đã log:</span><strong>${t.estimateHours ?? 0}g / ${formatMinutes(t.totalLoggedMinutes)}</strong></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Hạn chót:</span><span>${formatDateTime(t.dueDate)}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Số lần sửa lại (Reopen):</span><span>${t.reopenCount}</span></div>
+              </div>
+            </div>
+
+            <div class="detail-section">
+              <h6>Ghi nhận giờ làm (Time Logs)</h6>
+              <div class="mb-2 small">
+                ${d.timeLogs.map(tl => `
+                  <div class="d-flex justify-content-between py-1 border-bottom">
+                    <div><strong>${esc(tl.user.fullName)}</strong> · ${formatMinutes(tl.durationMinutes)}<div class="text-muted" style="font-size:11px">${esc(tl.workDate)} · ${esc(tl.source)} ${tl.description ? `· ${esc(tl.description)}` : ""}</div></div>
+                    ${!tl.isLocked && tl.user.id === state.user?.id ? `<button type="button" class="btn btn-sm text-danger p-0 border-0" data-delete-timelog="${esc(tl.id)}"><i class="bi bi-x"></i></button>` : ""}
+                  </div>`).join("") || `<div class="text-muted">Chưa có nhật ký thời gian.</div>`}
+              </div>
+              ${canEdit ? `<form id="timelog-add-form" data-task-id="${esc(t.id)}" class="mt-2 d-grid gap-2">
+                <div class="row g-1">
+                  <div class="col-6"><input type="date" class="form-control form-control-sm" id="tl-date" value="${todayStr}" required></div>
+                  <div class="col-6"><input type="number" class="form-control form-control-sm" id="tl-mins" min="1" placeholder="Số phút (VD: 45)" required></div>
+                </div>
+                <input class="form-control form-control-sm" id="tl-desc" placeholder="Ghi chú nội dung đã làm...">
+                <button type="submit" class="btn btn-sm btn-outline-primary">Lưu giờ làm thủ công</button>
+              </form>` : ""}
+            </div>
+
+            <div class="detail-section">
+              <h6>Lịch sử kiểm duyệt (${t.reviews.length})</h6>
+              ${t.reviews.map(r => `
+                <div class="small py-1 border-bottom">
+                  <div><span class="status-pill ${r.decision === "Approved" ? "Done" : (r.decision === "Rejected" ? "Blocked" : "InReview")}">${esc(r.decision)}</span> <strong>${esc(r.reviewer?.fullName || "Chờ PM")}</strong></div>
+                  ${r.reviewNote ? `<div class="text-muted mt-1">${esc(r.reviewNote)}</div>` : ""}
+                  <div class="text-muted" style="font-size:11px">Nộp bởi ${esc(r.submittedBy.fullName)} · ${formatDateTime(r.submittedAt)}</div>
+                </div>`).join("") || `<div class="small text-muted">Chưa có lượt kiểm duyệt nào.</div>`}
+            </div>
+
+            <div class="detail-section mb-0">
+              <h6>Lịch sử hoạt động (${d.activities.length})</h6>
+              <div style="max-height:170px;overflow-y:auto">
+                ${d.activities.map(a => `<div class="small py-1 border-bottom"><strong>${esc(a.actor?.fullName || "Hệ thống")}</strong> ${esc(formatActivityLabel(a.actionType))}<div class="text-muted" style="font-size:11px">${formatDateTime(a.createdAt)}</div></div>`).join("")}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // --- Modals Setup ---
+  function prepareCreateTaskModal() {
+    const prj = currentProject();
+    if (!prj) return;
+    document.getElementById("task-form").reset();
+    document.getElementById("task-modal-eyebrow").textContent = `${prj.name.toUpperCase()} (${prj.projectKey})`;
+
+    // Only PM & TeamMember are eligible Assignees (BR-02)
+    const eligible = state.projectMembers.filter(m => m.role !== "Viewer");
+    document.getElementById("task-assignee").innerHTML = `<option value="">-- Chưa phân công --</option>` +
+      eligible.map(m => `<option value="${esc(m.userId)}" ${m.userId === state.user?.id ? "selected" : ""}>${esc(m.fullName)} (${esc(roleLabels[m.role] || m.role)})</option>`).join("");
+
+    const activeOrPlanned = state.sprints.filter(s => s.status !== "Completed");
+    const activeSp = activeOrPlanned.find(s => s.status === "Active");
+    document.getElementById("task-sprint").innerHTML = `<option value="">Product Backlog</option>` +
+      activeOrPlanned.map(s => `<option value="${esc(s.id)}" ${state.activeView === "board" && activeSp && s.id === activeSp.id ? "selected" : ""}>${esc(s.name)} (${esc(s.status)})</option>`).join("");
+
+    modals.createTask.show();
+  }
+
+  async function openCompleteSprintModal(sprintId) {
+    try {
+      const res = await api.get(`/sprints/${sprintId}/completion-preview`);
+      const p = res.data;
+      document.getElementById("complete-sprint-title").textContent = `Hoàn tất: ${p.sprintName}`;
+      const body = document.getElementById("complete-sprint-body");
+      body.dataset.sprintId = sprintId;
+
+      if (p.incompleteTaskCount === 0) {
+        body.innerHTML = `<div class="alert alert-success small">Tuyệt vời! Toàn bộ <strong>${p.doneTaskCount} công việc (${p.doneStoryPoints} điểm)</strong> đều đã đạt chuẩn Done. Nhấn xác nhận để chốt Sprint &amp; khóa dữ liệu báo cáo.</div>`;
+      } else {
+        const plannedOpts = (p.availablePlannedSprints || []).map(s => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.startDate)} → ${esc(s.endDate)})</option>`).join("");
+        body.innerHTML = `
+          <div class="alert alert-info small">Đã hoàn thành: <strong>${p.doneTaskCount} việc (${p.doneStoryPoints} điểm)</strong> · Chưa hoàn thành: <strong>${p.incompleteTaskCount} việc (${p.incompleteStoryPoints} điểm)</strong>.</div>
+          <label class="form-label">Chọn đích chuyển tiếp cho ${p.incompleteTaskCount} việc chưa Done (bắt buộc theo BR-06)</label>
+          <select class="form-select mb-3" id="carryover-action">
+            <option value="MoveToBacklog">Chuyển trả về Product Backlog</option>
+            ${plannedOpts ? `<option value="MoveToSprint">Chuyển sang Sprint Planned kế tiếp</option>` : ""}
+          </select>
+          ${plannedOpts ? `<div id="carryover-target-wrap" class="d-none">
+            <label class="form-label">Chọn Sprint đích</label>
+            <select class="form-select" id="carryover-target-sprint">${plannedOpts}</select>
+          </div>` : ""}`;
+
+        const actSelect = document.getElementById("carryover-action");
+        actSelect?.addEventListener("change", () => {
+          document.getElementById("carryover-target-wrap")?.classList.toggle("d-none", actSelect.value !== "MoveToSprint");
+        });
+      }
+      modals.completeSprint.show();
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  function openAccountModal() {
+    const u = state.user;
+    if (!u) return;
+    document.getElementById("account-modal-body").innerHTML = `
+      <div class="d-flex align-items-center gap-3 mb-3 p-3 rounded border bg-light">
+        <span class="avatar avatar-user" style="width:44px;height:44px;font-size:15px">${esc(initials(u.fullName))}</span>
+        <div>
+          <strong class="d-block">${esc(u.fullName)}</strong>
+          <small class="text-muted">${esc(u.email)} · ${esc(u.systemRole)}</small>
+        </div>
+      </div>
+      <div class="demo-roles-title"><i class="bi bi-arrow-left-right me-1"></i>Đổi nhanh sang tài khoản Demo khác để test phân quyền RBAC:</div>
+      <div class="demo-roles-grid mb-3">
+        <button type="button" class="demo-role-btn" data-switch-demo="pm@aligno.vn"><strong>Project Manager</strong><small>pm@aligno.vn</small></button>
+        <button type="button" class="demo-role-btn" data-switch-demo="member@aligno.vn"><strong>Team Member</strong><small>member@aligno.vn</small></button>
+        <button type="button" class="demo-role-btn" data-switch-demo="owner@aligno.vn"><strong>Workspace Owner</strong><small>owner@aligno.vn</small></button>
+        <button type="button" class="demo-role-btn" data-switch-demo="viewer@aligno.vn"><strong>Viewer</strong><small>viewer@aligno.vn</small></button>
+        <button type="button" class="demo-role-btn demo-role-admin" data-switch-demo="admin@aligno.vn"><strong>System Admin</strong><small>admin@aligno.vn</small></button>
+      </div>
+      <button type="button" class="btn btn-outline-danger w-100" id="modal-logout-btn"><i class="bi bi-box-arrow-right me-1"></i>Đăng xuất</button>`;
+    modals.account.show();
+  }
+
+  async function openWorkspaceModal() {
+    const ws = currentWorkspace();
+    let members = [];
+    if (ws) {
+      try {
+        members = (await api.get(`/workspaces/${ws.id}/members`)).data || [];
+      } catch {}
+    }
+    const isAdmin = ws && (ws.currentUserRole === "Owner" || ws.currentUserRole === "Admin");
+    document.getElementById("workspace-modal-content").innerHTML = `
+      <div class="modal-header border-bottom">
+        <div><span class="eyebrow">MULTI-WORKSPACE</span><h2 class="modal-title">${esc(ws?.name || "Quản lý Workspace")}</h2></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        ${ws ? `<div class="detail-section">
+          <h6>Thành viên Workspace (${members.length})</h6>
+          ${members.map(m => `<div class="d-flex justify-content-between py-1 border-bottom small">
+            <div><strong>${esc(m.fullName)}</strong> <span class="text-muted">(${esc(m.email)})</span></div>
+            <span class="badge-role">${esc(m.role)}</span>
+          </div>`).join("")}
+        </div>` : ""}
+        ${isAdmin ? `<div class="detail-section">
+          <h6>Mời thành viên mới qua Email</h6>
+          <form id="ws-invite-form" class="row g-2">
+            <div class="col-6"><input class="form-control form-control-sm" id="invite-email" type="email" placeholder="email@congty.vn" required></div>
+            <div class="col-3"><select class="form-select form-select-sm" id="invite-role"><option value="Member">Member</option><option value="Admin">Admin</option></select></div>
+            <div class="col-3"><button class="btn btn-sm btn-primary w-100" type="submit">Gửi mời</button></div>
+          </form>
+          <div id="invite-result" class="small text-success mt-2 d-none"></div>
+        </div>` : ""}
+        <div class="detail-section mb-0">
+          <h6>Tạo Workspace mới</h6>
+          <form id="ws-create-form" class="row g-2">
+            <div class="col-8"><input class="form-control form-control-sm" id="new-ws-name" placeholder="Tên không gian làm việc mới..." required></div>
+            <div class="col-4"><button class="btn btn-sm btn-outline-primary w-100" type="submit">Tạo Workspace</button></div>
+          </form>
+        </div>
+      </div>`;
+    modals.workspace.show();
+  }
+
+  // --- Wire SignalR Realtime Events ---
+  function wireRealtimeListeners() {
+    rt.on("Connected", () => updateRealtimeBadge(true));
+
+    rt.on("UserPresenceChanged", payload => {
+      if (payload?.projectId === state.activeProjectId) {
+        state.onlineUsers = payload.onlineUsers || [];
+        if (state.activeView === "board") render();
+      }
+    });
+
+    const boardRefreshEvents = [
+      "TaskCreated", "TaskUpdated", "TaskMoved", "TaskDeleted",
+      "TaskSubmittedForReview", "TaskApproved", "TaskRejected", "TaskReopened",
+      "SprintStarted", "SprintCompleted", "BacklogReordered", "ColumnUpdated",
+      "CommentAdded", "CommentUpdated", "CommentDeleted", "AttachmentAdded"
+    ];
+    boardRefreshEvents.forEach(ev => rt.on(ev, () => scheduleRealtimeRefresh()));
+
+    rt.on("UserTyping", payload => {
+      if (payload?.taskId === state.openTaskId) {
+        const el = document.getElementById("typing-indicator");
+        if (!el) return;
+        if (payload.isTyping) {
+          el.textContent = `${payload.fullName} đang nhập bình luận...`;
+          el.classList.remove("d-none");
+        } else {
+          el.classList.add("d-none");
+        }
+      }
+    });
+
+    rt.on("NotificationReceived", payload => {
+      if (payload?.notification) {
+        state.notifications.items = [payload.notification, ...(state.notifications.items || [])].slice(0, 20);
+        state.notifications.unreadCount = payload.unreadCount ?? (state.notifications.unreadCount + 1);
+        renderNotificationsChrome();
+        showToast(payload.notification.title);
+      }
+    });
+
+    rt.on("UnreadCountUpdated", payload => {
+      state.notifications.unreadCount = payload?.unreadCount ?? 0;
+      renderNotificationsChrome();
+    });
+
+    rt.on("TimerStateSynced", payload => {
+      setActiveTimerState(payload?.activeTimer || null);
+    });
+
+    rt.on("ForceLogout", payload => {
+      api.clearSession();
+      showAuthScreen(payload?.detail || "Tài khoản của bạn đã bị quản trị viên khóa.");
+    });
+  }
+
+  // --- Global DOM Event Listeners ---
+  function wireDomEvents() {
+    window.addEventListener("aligno:auth-expired", () => showAuthScreen("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."));
+    window.addEventListener("aligno:force-logout", e => showAuthScreen(e.detail?.reason || "Tài khoản đã bị khóa."));
+
+    // Auth tabs
+    document.querySelectorAll("[data-auth-tab]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.authTab;
+        document.querySelectorAll("[data-auth-tab]").forEach(b => b.classList.toggle("active", b === btn));
+        document.getElementById("login-form").classList.toggle("d-none", tab !== "login");
+        document.getElementById("register-form").classList.toggle("d-none", tab !== "register");
+      });
+    });
+
+    // Login form
+    document.getElementById("login-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const errEl = document.getElementById("login-error");
+      errEl.classList.add("d-none");
+      try {
+        await loginWithCredentials(
+          document.getElementById("login-email").value.trim(),
+          document.getElementById("login-password").value
+        );
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove("d-none");
+      }
+    });
+
+    // Register form (supports Dev inline email verification button!)
+    document.getElementById("register-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const fb = document.getElementById("register-feedback");
+      fb.classList.add("d-none");
+      try {
+        const res = await api.post("/auth/register", {
+          fullName: document.getElementById("reg-fullname").value.trim(),
+          email: document.getElementById("reg-email").value.trim(),
+          password: document.getElementById("reg-password").value,
+          jobTitle: document.getElementById("reg-jobtitle").value.trim() || null
+        }, { auth: false });
+
+        fb.className = "alert alert-success py-2 px-3 small";
+        if (res.data.debugVerificationToken) {
+          fb.innerHTML = `Đăng ký thành công! <button type="button" class="btn btn-sm btn-success ms-2" id="btn-dev-verify" data-token="${esc(res.data.debugVerificationToken)}">Kích hoạt ngay (Dev)</button>`;
+        } else {
+          fb.textContent = res.data.message;
+        }
+        fb.classList.remove("d-none");
+      } catch (err) {
+        fb.className = "alert alert-danger py-2 px-3 small";
+        fb.textContent = err.message;
+        fb.classList.remove("d-none");
+      }
+    });
+
+    // 1-Click Demo Role Login on Auth screen
+    document.querySelectorAll("[data-demo-email]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        try {
+          await loginWithCredentials(btn.dataset.demoEmail, "Aligno@123");
+          showToast(`Đã đăng nhập: ${btn.dataset.demoEmail}`);
+        } catch (err) {
+          const errEl = document.getElementById("login-error");
+          errEl.textContent = err.message;
+          errEl.classList.remove("d-none");
+        }
+      });
+    });
+
+    // Workspace Switcher
+    document.getElementById("workspace-select").addEventListener("change", async e => {
+      state.activeWorkspaceId = e.target.value || null;
+      document.getElementById("breadcrumb-workspace").textContent = currentWorkspace()?.name || "Aligno";
+      await loadProjects(state.activeWorkspaceId);
+      await loadCurrentViewData();
+      render();
+    });
+
+    document.getElementById("btn-workspace-manage").addEventListener("click", openWorkspaceModal);
+    document.getElementById("btn-new-project").addEventListener("click", () => {
+      document.getElementById("project-form").reset();
+      modals.createProject.show();
+    });
+    document.getElementById("btn-open-account").addEventListener("click", openAccountModal);
+    document.getElementById("topbar-avatar-btn").addEventListener("click", openAccountModal);
+    document.getElementById("btn-logout").addEventListener("click", logout);
+
+    // Topbar Timer controls
+    document.getElementById("btn-timer-toggle").addEventListener("click", async () => {
+      if (!state.activeTimer) return;
+      try {
+        const res = state.activeTimer.isPaused ? await api.post("/timers/resume") : await api.post("/timers/pause");
+        setActiveTimerState(res.data);
+      } catch (err) { handleError(err); }
+    });
+    document.getElementById("btn-timer-stop").addEventListener("click", async () => {
+      if (!state.activeTimer) return;
+      try {
+        const res = await api.post("/timers/stop", {});
+        setActiveTimerState(null);
+        showToast(`Đã lưu ${formatMinutes(res.data.durationMinutes)} vào ${res.data.taskCode}.`);
+        await loadCurrentViewData();
+        render();
+      } catch (err) { handleError(err); }
+    });
+
+    // Notification Bell Popover
+    document.getElementById("btn-notifications").addEventListener("click", e => {
+      e.stopPropagation();
+      document.getElementById("notif-popover").classList.toggle("d-none");
+    });
+    document.getElementById("btn-notif-read-all").addEventListener("click", async () => {
+      try {
+        await api.patch("/notifications/read-all");
+        state.notifications.items.forEach(n => n.isRead = true);
+        state.notifications.unreadCount = 0;
+        renderNotificationsChrome();
+      } catch (err) { handleError(err); }
+    });
+
+    // Search
+    document.getElementById("global-search").addEventListener("input", async e => {
+      state.searchTerm = e.target.value;
+      if (["board", "backlog", "my-tasks"].includes(state.activeView)) {
+        await loadCurrentViewData();
+        render();
+      }
+    });
+
+    // Create Task Submit
+    document.getElementById("task-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (!state.activeProjectId) return;
+      try {
+        const pts = document.getElementById("task-points").value;
+        const est = document.getElementById("task-estimate").value;
+        const due = document.getElementById("task-due").value;
+        const res = await api.post(`/projects/${state.activeProjectId}/tasks`, {
+          title: document.getElementById("task-title").value.trim(),
+          description: document.getElementById("task-description").value.trim() || null,
+          taskType: document.getElementById("task-type").value,
+          priority: document.getElementById("task-priority").value,
+          assigneeId: document.getElementById("task-assignee").value || null,
+          sprintId: document.getElementById("task-sprint").value || null,
+          storyPoints: pts ? Number(pts) : null,
+          estimateHours: est ? Number(est) : null,
+          dueDate: due ? new Date(`${due}T17:00:00Z`).toISOString() : null
+        });
+        modals.createTask.hide();
+        showToast(`Đã tạo công việc ${res.data.taskCode}.`);
+        await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
+        render();
+      } catch (err) { handleError(err); }
+    });
+
+    // Reject Review Submit (BR-04)
+    document.getElementById("reject-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const taskId = document.getElementById("reject-task-id").value;
+      const rv = document.getElementById("reject-task-rv").value;
+      const reason = document.getElementById("reject-reason").value.trim();
+      try {
+        await api.post(`/tasks/${taskId}/review/reject`, { reviewNote: reason, rowVersion: rv || null });
+        modals.reject.hide();
+        showToast("Đã từ chối và trả công việc về In Progress.");
+        await loadCurrentViewData();
+        render();
+        if (state.openTaskId === taskId) await refreshOpenTaskDetail();
+      } catch (err) { handleError(err); }
+    });
+
+    // Create Project Submit
+    document.getElementById("project-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (!state.activeWorkspaceId) return;
+      try {
+        const res = await api.post(`/workspaces/${state.activeWorkspaceId}/projects`, {
+          name: document.getElementById("prj-name").value.trim(),
+          projectKey: document.getElementById("prj-key").value.trim().toUpperCase(),
+          visibility: document.getElementById("prj-visibility").value,
+          description: document.getElementById("prj-desc").value.trim() || null
+        });
+        modals.createProject.hide();
+        showToast(`Đã tạo dự án ${res.data.name} (${res.data.projectKey}).`);
+        await loadProjects(state.activeWorkspaceId);
+        await selectProject(res.data.id, true);
+      } catch (err) { handleError(err); }
+    });
+
+    // Create Sprint Submit
+    document.getElementById("sprint-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (!state.activeProjectId) return;
+      try {
+        await api.post(`/projects/${state.activeProjectId}/sprints`, {
+          name: document.getElementById("sprint-name").value.trim(),
+          goal: document.getElementById("sprint-goal").value.trim() || null,
+          startDate: document.getElementById("sprint-start").value,
+          endDate: document.getElementById("sprint-end").value
+        });
+        modals.createSprint.hide();
+        showToast("Đã tạo Sprint mới.");
+        state.sprints = (await api.get(`/projects/${state.activeProjectId}/sprints`)).data || [];
+        await loadCurrentViewData();
+        render();
+      } catch (err) { handleError(err); }
+    });
+
+    // Complete Sprint Submit
+    document.getElementById("complete-sprint-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const body = document.getElementById("complete-sprint-body");
+      const sprintId = body.dataset.sprintId;
+      const action = document.getElementById("carryover-action")?.value || null;
+      const targetSprintId = action === "MoveToSprint" ? (document.getElementById("carryover-target-sprint")?.value || null) : null;
+      try {
+        const res = await api.post(`/sprints/${sprintId}/complete`, { carryOverAction: action, targetSprintId });
+        modals.completeSprint.hide();
+        showToast(`Đã chốt Sprint (${res.data.lockedDoneTaskCount} việc Done khóa, ${res.data.carriedOverTaskCount} việc chuyển tiếp).`);
+        await loadProjects(state.activeWorkspaceId);
+        await loadCurrentViewData();
+        render();
+      } catch (err) { handleError(err); }
+    });
+
+    // Leave SignalR task group when detail modal closes
+    document.getElementById("task-detail-modal").addEventListener("hidden.bs.modal", () => {
+      if (state.openTaskId) {
+        rt.leaveTask(state.openTaskId);
+        state.openTaskId = null;
+        state.openTaskDetail = null;
+      }
+    });
+
+    // Delegated Click Events
+    document.addEventListener("click", async e => {
+      if (!e.target.closest(".notif-wrap")) {
+        document.getElementById("notif-popover").classList.add("d-none");
+      }
+
+      const devVerifyBtn = e.target.closest("#btn-dev-verify");
+      if (devVerifyBtn) {
+        try {
+          await api.post("/auth/verify-email", { token: devVerifyBtn.dataset.token }, { auth: false });
+          const fb = document.getElementById("register-feedback");
+          fb.textContent = "Đã kích hoạt Email thành công! Hãy chuyển sang tab Đăng nhập.";
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const switchDemoBtn = e.target.closest("[data-switch-demo]");
+      if (switchDemoBtn) {
+        try {
+          modals.account.hide();
+          await loginWithCredentials(switchDemoBtn.dataset.switchDemo, "Aligno@123");
+          showToast(`Đã chuyển vai trò sang ${switchDemoBtn.dataset.switchDemo}`);
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      if (e.target.closest("#modal-logout-btn")) {
+        modals.account.hide();
+        await logout();
+        return;
+      }
+
+      const viewBtn = e.target.closest("[data-view]");
+      if (viewBtn) {
+        await setView(viewBtn.dataset.view);
+        return;
+      }
+
+      const selectPrjBtn = e.target.closest("[data-select-project]");
+      if (selectPrjBtn) {
+        await selectProject(selectPrjBtn.dataset.selectProject, true);
+        return;
+      }
+
+      if (e.target.closest("[data-create-task]")) {
+        prepareCreateTaskModal();
+        return;
+      }
+
+      if (e.target.closest("#empty-create-project") || e.target.closest("#overview-new-project")) {
+        document.getElementById("project-form").reset();
+        modals.createProject.show();
+        return;
+      }
+
+      if (e.target.closest("#btn-open-new-sprint")) {
+        document.getElementById("sprint-form").reset();
+        const today = new Date();
+        const end = new Date(today.getTime() + 14 * 86400000);
+        document.getElementById("sprint-start").value = today.toISOString().slice(0, 10);
+        document.getElementById("sprint-end").value = end.toISOString().slice(0, 10);
+        modals.createSprint.show();
+        return;
+      }
+
+      // Quick Review & Timer buttons (stop card click propagation)
+      const approveBtn = e.target.closest("[data-approve-task]");
+      if (approveBtn) {
+        e.stopPropagation();
+        try {
+          await api.post(`/tasks/${approveBtn.dataset.approveTask}/review/approve`, { rowVersion: approveBtn.dataset.rv || null });
+          showToast("Đã duyệt hoàn thành công việc (Done)!");
+          await loadCurrentViewData();
+          render();
+          if (state.openTaskId === approveBtn.dataset.approveTask) await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const openRejectBtn = e.target.closest("[data-open-reject]");
+      if (openRejectBtn) {
+        e.stopPropagation();
+        document.getElementById("reject-form").reset();
+        document.getElementById("reject-task-id").value = openRejectBtn.dataset.openReject;
+        document.getElementById("reject-task-rv").value = openRejectBtn.dataset.rv || "";
+        modals.reject.show();
+        return;
+      }
+
+      const submitRevBtn = e.target.closest("[data-submit-review]");
+      if (submitRevBtn) {
+        e.stopPropagation();
+        try {
+          await api.post(`/tasks/${submitRevBtn.dataset.submitReview}/submit-review`, { rowVersion: submitRevBtn.dataset.rv || null });
+          showToast("Đã nộp công việc sang Chờ duyệt (In Review)!");
+          await loadCurrentViewData();
+          render();
+          if (state.openTaskId === submitRevBtn.dataset.submitReview) await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const reopenBtn = e.target.closest("[data-reopen-task]");
+      if (reopenBtn) {
+        e.stopPropagation();
+        try {
+          await api.post(`/tasks/${reopenBtn.dataset.reopenTask}/reopen`, { rowVersion: reopenBtn.dataset.rv || null });
+          showToast("Đã mở lại công việc về In Progress.");
+          await loadCurrentViewData();
+          render();
+          if (state.openTaskId === reopenBtn.dataset.reopenTask) await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const timerBtn = e.target.closest("[data-start-timer]");
+      if (timerBtn) {
+        e.stopPropagation();
+        await startWorkTimer(timerBtn.dataset.startTimer);
+        return;
+      }
+
+      const delTaskBtn = e.target.closest("[data-delete-task]");
+      if (delTaskBtn) {
+        if (!window.confirm("Bạn chắc chắn muốn xóa mềm công việc này?")) return;
+        try {
+          await api.delete(`/tasks/${delTaskBtn.dataset.deleteTask}`);
+          modals.taskDetail.hide();
+          showToast("Đã xóa mềm công việc.");
+          await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const startSprintBtn = e.target.closest("[data-start-sprint]");
+      if (startSprintBtn) {
+        try {
+          await api.post(`/sprints/${startSprintBtn.dataset.startSprint}/start`);
+          showToast("Đã kích hoạt Sprint lên bảng Kanban!");
+          await loadProjects(state.activeWorkspaceId);
+          await setView("board");
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const completeSprintBtn = e.target.closest("[data-open-complete-sprint]");
+      if (completeSprintBtn) {
+        await openCompleteSprintModal(completeSprintBtn.dataset.openCompleteSprint);
+        return;
+      }
+
+      const addToSprintBtn = e.target.closest("[data-add-to-sprint]");
+      if (addToSprintBtn) {
+        const taskId = addToSprintBtn.dataset.addToSprint;
+        const sprintId = document.querySelector(`[data-target-sprint-for="${taskId}"]`)?.value;
+        if (!sprintId) return;
+        try {
+          await api.post(`/sprints/${sprintId}/tasks`, { taskIds: [taskId] });
+          showToast("Đã đưa công việc vào Sprint.");
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const removeFromSprintBtn = e.target.closest("[data-remove-from-sprint]");
+      if (removeFromSprintBtn) {
+        e.stopPropagation();
+        try {
+          await api.delete(`/sprints/${removeFromSprintBtn.dataset.removeFromSprint}/tasks/${removeFromSprintBtn.dataset.taskId}`);
+          showToast("Đã rút công việc về Product Backlog.");
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const exportBtn = e.target.closest("[data-export-report]");
+      if (exportBtn && state.activeProjectId) {
+        try {
+          const fmt = exportBtn.dataset.exportReport;
+          await api.downloadFile(`/projects/${state.activeProjectId}/reports/export?format=${fmt}`, `aligno-report.${fmt}`);
+          showToast(`Đã tải xuống báo cáo .${fmt}`);
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const adminStatusBtn = e.target.closest("[data-admin-user-status]");
+      if (adminStatusBtn) {
+        try {
+          await api.patch(`/admin/users/${adminStatusBtn.dataset.adminUserStatus}/status`, { status: adminStatusBtn.dataset.nextStatus });
+          showToast("Đã cập nhật trạng thái tài khoản.");
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const delSubtaskBtn = e.target.closest("[data-delete-subtask]");
+      if (delSubtaskBtn) {
+        try {
+          await api.delete(`/tasks/${delSubtaskBtn.dataset.taskId}/subtasks/${delSubtaskBtn.dataset.deleteSubtask}`);
+          await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const dlAttBtn = e.target.closest("[data-download-att]");
+      if (dlAttBtn) {
+        try {
+          await api.downloadFile(`/attachments/${dlAttBtn.dataset.downloadAtt}/download`, dlAttBtn.dataset.attName);
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const delAttBtn = e.target.closest("[data-delete-att]");
+      if (delAttBtn) {
+        try {
+          await api.delete(`/attachments/${delAttBtn.dataset.deleteAtt}`);
+          await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const uploadAttBtn = e.target.closest("#btn-upload-att");
+      if (uploadAttBtn) {
+        const input = document.getElementById("att-file-input");
+        if (!input?.files?.length) { showToast("Hãy chọn tệp cần tải lên.", true); return; }
+        const fd = new FormData();
+        fd.append("file", input.files[0]);
+        try {
+          await api.upload(`/tasks/${uploadAttBtn.dataset.taskId}/attachments`, fd);
+          showToast("Đã tải tệp đính kèm thành công.");
+          await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const delTimeLogBtn = e.target.closest("[data-delete-timelog]");
+      if (delTimeLogBtn) {
+        try {
+          await api.delete(`/time-logs/${delTimeLogBtn.dataset.deleteTimelog}`);
+          await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const notifItem = e.target.closest("[data-notif-id]");
+      if (notifItem) {
+        try {
+          await api.patch(`/notifications/${notifItem.dataset.notifId}/read`);
+          await loadNotifications();
+          document.getElementById("notif-popover").classList.add("d-none");
+          if (notifItem.dataset.notifTask) {
+            await openTaskDetail(notifItem.dataset.notifTask);
+          }
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const openTaskRow = e.target.closest("[data-open-task]");
+      if (openTaskRow) {
+        await openTaskDetail(openTaskRow.dataset.openTask);
+        return;
+      }
+
+      const card = e.target.closest(".task-card");
+      if (card && !e.target.closest(".task-card-actions")) {
+        await openTaskDetail(card.dataset.taskId);
+      }
+    });
+
+    // Delegated Change & Submit events inside dynamic modals
+    document.addEventListener("change", async e => {
+      const subCb = e.target.closest("[data-toggle-subtask]");
+      if (subCb) {
+        try {
+          await api.patch(`/tasks/${subCb.dataset.taskId}/subtasks/${subCb.dataset.toggleSubtask}`, { isCompleted: subCb.checked });
+          await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+      }
+    });
+
+    document.addEventListener("submit", async e => {
+      if (e.target.id === "subtask-add-form") {
+        e.preventDefault();
+        const title = document.getElementById("subtask-title-input").value.trim();
+        if (!title) return;
+        try {
+          await api.post(`/tasks/${e.target.dataset.taskId}/subtasks`, { title });
+          await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "comment-add-form") {
+        e.preventDefault();
+        const content = document.getElementById("comment-content-input").value.trim();
+        if (!content) return;
+        try {
+          rt.sendTyping(e.target.dataset.taskId, false);
+          await api.post(`/tasks/${e.target.dataset.taskId}/comments`, { content });
+          await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "timelog-add-form") {
+        e.preventDefault();
+        try {
+          await api.post(`/tasks/${e.target.dataset.taskId}/time-logs`, {
+            workDate: document.getElementById("tl-date").value,
+            durationMinutes: Number(document.getElementById("tl-mins").value),
+            description: document.getElementById("tl-desc").value.trim() || null
+          });
+          showToast("Đã ghi nhận giờ làm thủ công.");
+          await refreshOpenTaskDetail();
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "ws-invite-form") {
+        e.preventDefault();
+        const ws = currentWorkspace();
+        if (!ws) return;
+        try {
+          const res = await api.post(`/workspaces/${ws.id}/invitations`, {
+            email: document.getElementById("invite-email").value.trim(),
+            workspaceRole: document.getElementById("invite-role").value,
+            projectId: state.activeProjectId,
+            projectRole: "TeamMember"
+          });
+          const out = document.getElementById("invite-result");
+          out.innerHTML = `Đã gửi lời mời tới <strong>${esc(res.data.email)}</strong>${res.data.debugInviteToken ? ` (Dev Token: <code>${esc(res.data.debugInviteToken)}</code>)` : ""}`;
+          out.classList.remove("d-none");
+          e.target.reset();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "ws-create-form") {
+        e.preventDefault();
+        try {
+          const res = await api.post("/workspaces", { name: document.getElementById("new-ws-name").value.trim() });
+          modals.workspace.hide();
+          showToast(`Đã tạo Workspace ${res.data.name}.`);
+          state.activeWorkspaceId = res.data.id;
+          await loadWorkspaces();
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+      }
+    });
+
+    // Live Typing Indicator inside Task Detail Comment box
+    document.addEventListener("input", e => {
+      if (e.target.id === "comment-content-input" && state.openTaskId) {
+        rt.sendTyping(state.openTaskId, true);
+        if (typingTimeout) clearTimeout(typingTimeout);
+        typingTimeout = setTimeout(() => rt.sendTyping(state.openTaskId, false), 2000);
+      }
+    });
+
+    // Kanban Drag & Drop -> Real PATCH /api/v1/tasks/{taskId}/move with RowVersion
+    document.addEventListener("dragstart", e => {
+      const card = e.target.closest(".task-card");
+      if (!card || state.activeView !== "board" || card.getAttribute("draggable") !== "true") return;
+      draggedTask = { id: card.dataset.taskId, rv: card.dataset.rv };
+      card.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", draggedTask.id);
+    });
+    document.addEventListener("dragend", e => {
+      e.target.closest(".task-card")?.classList.remove("dragging");
+      document.querySelectorAll(".board-column").forEach(col => col.classList.remove("drag-over"));
+    });
+    document.addEventListener("dragover", e => {
+      const col = e.target.closest(".board-column");
+      if (!col || state.activeView !== "board") return;
+      e.preventDefault();
+      col.classList.add("drag-over");
+    });
+    document.addEventListener("dragleave", e => {
+      const col = e.target.closest(".board-column");
+      if (col && !col.contains(e.relatedTarget)) col.classList.remove("drag-over");
+    });
+    document.addEventListener("drop", async e => {
+      const col = e.target.closest(".board-column");
+      if (!col || !draggedTask) return;
+      e.preventDefault();
+      col.classList.remove("drag-over");
+      const targetColumnId = col.dataset.columnId;
+      const moving = draggedTask;
+      draggedTask = null;
+
+      try {
+        await api.patch(`/tasks/${moving.id}/move`, {
+          targetColumnId,
+          rowVersion: moving.rv || null
+        });
+        showToast("Đã cập nhật vị trí công việc trên Kanban.");
+        await loadCurrentViewData();
+        render();
+      } catch (err) {
+        handleError(err);
+        await loadCurrentViewData();
+        render();
+      }
+    });
+
+    // Mobile drawer & Ctrl+K shortcut
+    document.getElementById("mobile-menu").addEventListener("click", () => {
+      document.getElementById("sidebar").classList.add("open");
+      document.getElementById("sidebar-backdrop").classList.add("visible");
+    });
+    document.getElementById("sidebar-backdrop").addEventListener("click", () => {
+      document.getElementById("sidebar").classList.remove("open");
+      document.getElementById("sidebar-backdrop").classList.remove("visible");
+    });
+    document.addEventListener("keydown", e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        document.getElementById("global-search")?.focus();
+      }
+    });
+  }
+
+  // --- Init ---
+  document.getElementById("current-year").textContent = new Date().getFullYear();
+  toastInstance = bootstrap.Toast.getOrCreateInstance(document.getElementById("app-toast"), { delay: 3500 });
+  modals = {
+    createTask: bootstrap.Modal.getOrCreateInstance(document.getElementById("task-modal")),
+    taskDetail: bootstrap.Modal.getOrCreateInstance(document.getElementById("task-detail-modal")),
+    reject: bootstrap.Modal.getOrCreateInstance(document.getElementById("reject-modal")),
+    createProject: bootstrap.Modal.getOrCreateInstance(document.getElementById("project-modal")),
+    createSprint: bootstrap.Modal.getOrCreateInstance(document.getElementById("sprint-modal")),
+    completeSprint: bootstrap.Modal.getOrCreateInstance(document.getElementById("complete-sprint-modal")),
+    account: bootstrap.Modal.getOrCreateInstance(document.getElementById("account-modal")),
+    workspace: bootstrap.Modal.getOrCreateInstance(document.getElementById("workspace-modal"))
+  };
+
+  wireRealtimeListeners();
+  wireDomEvents();
+
+  if (api.getAccessToken()) {
+    bootstrapSession();
+  } else {
+    showAuthScreen();
+  }
+})();
