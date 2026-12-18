@@ -174,7 +174,7 @@ if (app.Configuration.GetValue("Database:AutoMigrate", true))
     }
 }
 
-// Middleware Pipeline (exact design order)
+// Middleware Pipeline
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
 if (app.Environment.IsDevelopment())
@@ -187,12 +187,26 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-// Optional Static Files support if Frontend bundle is placed into wwwroot/
-var wwwrootIndex = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "index.html");
-if (Directory.Exists(Path.Combine(app.Environment.ContentRootPath, "wwwroot")))
+// Serve Frontend static files from wwwroot/ with explicit UTF-8 charset for .html and .js
+var wwwrootPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+var wwwrootIndex = Path.Combine(wwwrootPath, "index.html");
+if (Directory.Exists(wwwrootPath))
 {
     app.UseDefaultFiles();
-    app.UseStaticFiles();
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        OnPrepareResponse = context =>
+        {
+            var extension = Path.GetExtension(context.File.Name);
+            if ((extension.Equals(".html", StringComparison.OrdinalIgnoreCase) ||
+                 extension.Equals(".js", StringComparison.OrdinalIgnoreCase)) &&
+                context.Context.Response.ContentType is { } ct &&
+                !ct.Contains("charset=", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Context.Response.ContentType += "; charset=utf-8";
+            }
+        }
+    });
 }
 
 app.UseRouting();
