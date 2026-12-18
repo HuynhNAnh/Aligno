@@ -13,7 +13,7 @@
   <link href="/css/site.css" rel="stylesheet">
 </head>
 <body>
-  <!-- Auth Overlay (Login / Register / Quick 5 Demo Roles) -->
+  <!-- Auth Overlay (Login / Register / Forgot Password — Real Account Flow) -->
   <div id="auth-screen" class="auth-screen d-none">
     <div class="auth-card">
       <div class="auth-header">
@@ -21,18 +21,22 @@
           <span class="brand-mark"><i class="bi bi-intersect"></i></span>
           <span>aligno<span class="brand-period">.</span></span>
         </a>
-        <p class="auth-subtitle">Đăng nhập vào không gian làm việc Scrumban &amp; Realtime</p>
+        <p class="auth-subtitle">Đăng nhập hoặc tạo tài khoản để bắt đầu cùng đội nhóm của bạn</p>
       </div>
 
-      <div class="auth-tabs">
+      <div id="auth-invite-banner" class="alert alert-info py-2 px-3 small d-none mb-3"></div>
+      <div id="auth-verify-banner" class="alert alert-success py-2 px-3 small d-none mb-3"></div>
+
+      <div class="auth-tabs" style="grid-template-columns:1fr 1fr 1fr">
         <button type="button" class="auth-tab active" data-auth-tab="login">Đăng nhập</button>
         <button type="button" class="auth-tab" data-auth-tab="register">Đăng ký</button>
+        <button type="button" class="auth-tab" data-auth-tab="forgot">Quên MK</button>
       </div>
 
       <form id="login-form" class="auth-form">
         <div class="mb-3">
           <label class="form-label" for="login-email">Email</label>
-          <input class="form-control" id="login-email" type="email" placeholder="pm@aligno.vn" required>
+          <input class="form-control" id="login-email" type="email" placeholder="tenban@congty.vn" required>
         </div>
         <div class="mb-3">
           <label class="form-label" for="login-password">Mật khẩu</label>
@@ -49,7 +53,7 @@
         </div>
         <div class="mb-2">
           <label class="form-label" for="reg-email">Email</label>
-          <input class="form-control" id="reg-email" type="email" placeholder="tenban@aligno.vn" required>
+          <input class="form-control" id="reg-email" type="email" placeholder="tenban@congty.vn" required>
         </div>
         <div class="mb-2">
           <label class="form-label" for="reg-password">Mật khẩu (tối thiểu 6 ký tự)</label>
@@ -57,22 +61,31 @@
         </div>
         <div class="mb-3">
           <label class="form-label" for="reg-jobtitle">Chức danh (tùy chọn)</label>
-          <input class="form-control" id="reg-jobtitle" maxlength="100" placeholder="Frontend / Backend Developer">
+          <input class="form-control" id="reg-jobtitle" maxlength="100" placeholder="Project Manager / Developer / QA">
         </div>
         <div id="register-feedback" class="alert py-2 px-3 small d-none"></div>
         <button type="submit" class="btn btn-primary w-100 py-2">Tạo tài khoản</button>
       </form>
 
-      <div class="demo-roles-box">
-        <div class="demo-roles-title"><i class="bi bi-lightning-charge-fill text-warning me-1"></i>Đăng nhập nhanh tài khoản Demo (1-Click · mật khẩu <code>Aligno@123</code>)</div>
-        <div class="demo-roles-grid">
-          <button type="button" class="demo-role-btn" data-demo-email="pm@aligno.vn"><strong>Project Manager</strong><small>pm@aligno.vn</small></button>
-          <button type="button" class="demo-role-btn" data-demo-email="member@aligno.vn"><strong>Team Member</strong><small>member@aligno.vn</small></button>
-          <button type="button" class="demo-role-btn" data-demo-email="owner@aligno.vn"><strong>Workspace Owner</strong><small>owner@aligno.vn</small></button>
-          <button type="button" class="demo-role-btn" data-demo-email="viewer@aligno.vn"><strong>Viewer</strong><small>viewer@aligno.vn</small></button>
-          <button type="button" class="demo-role-btn demo-role-admin" data-demo-email="admin@aligno.vn"><strong>System Admin</strong><small>admin@aligno.vn</small></button>
+      <form id="forgot-form" class="auth-form d-none">
+        <div class="mb-3">
+          <label class="form-label" for="forgot-email">Email tài khoản</label>
+          <input class="form-control" id="forgot-email" type="email" placeholder="tenban@congty.vn" required>
         </div>
-      </div>
+        <div id="forgot-feedback" class="alert py-2 px-3 small d-none"></div>
+        <button type="submit" class="btn btn-primary w-100 py-2 mb-3">Gửi mã đặt lại mật khẩu</button>
+        <div class="border-top pt-3">
+          <div class="mb-2">
+            <label class="form-label" for="reset-token">Mã đặt lại mật khẩu</label>
+            <input class="form-control form-control-sm" id="reset-token" placeholder="Dán mã nhận từ email...">
+          </div>
+          <div class="mb-2">
+            <label class="form-label" for="reset-new-password">Mật khẩu mới</label>
+            <input class="form-control form-control-sm" id="reset-new-password" type="password" minlength="6" placeholder="Ít nhất 6 ký tự">
+          </div>
+          <button type="button" class="btn btn-outline-primary btn-sm w-100" id="btn-do-reset-password">Xác nhận đổi mật khẩu mới</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -109,18 +122,17 @@
       <div class="sidebar-bottom">
         <div class="upgrade-card role-info-card">
           <div class="d-flex align-items-center justify-content-between mb-1">
-            <span class="badge-role" id="current-role-badge">PM</span>
-            <span class="realtime-dot" id="realtime-status" title="Trạng thái Realtime SignalR"><i class="bi bi-broadcast"></i> Live</span>
+            <span class="badge-role" id="current-role-badge">Thành viên</span>
+            <span class="realtime-dot" id="realtime-status" title="Trạng thái đồng bộ trực tuyến"><i class="bi bi-broadcast"></i> Live</span>
           </div>
-          <p class="mb-2" id="role-hint-text">Bạn đang kết nối trực tiếp với Backend ASP.NET Core 10 &amp; SignalR.</p>
-          <div class="d-flex gap-1">
-            <a class="btn btn-sm upgrade-button flex-fill" href="/scalar/v1" target="_blank" rel="noopener" title="Giao diện API hiện đại Scalar">API UI <i class="bi bi-arrow-up-right"></i></a>
-            <a class="btn btn-sm upgrade-button" href="/swagger" target="_blank" rel="noopener" title="Swagger OpenAPI cổ điển">Swagger</a>
-          </div>
+          <p class="mb-2" id="role-hint-text">Tạo Team hoặc tham gia bằng mã lời mời để bắt đầu làm việc nhóm.</p>
+          <button type="button" class="btn btn-sm upgrade-button w-100" id="btn-sidebar-team">
+            <i class="bi bi-people me-1"></i>Team &amp; Lời mời
+          </button>
         </div>
 
         <div class="profile-row">
-          <button class="profile-button" id="btn-open-account" title="Tài khoản &amp; Đổi vai trò">
+          <button class="profile-button" id="btn-open-account" title="Hồ sơ cá nhân &amp; Mật khẩu">
             <span class="avatar avatar-user" id="sidebar-avatar">AL</span>
             <span class="profile-copy">
               <strong id="sidebar-user-name">Đang tải...</strong>
@@ -172,7 +184,7 @@
             </div>
           </div>
 
-          <button class="avatar avatar-user top-avatar border-0" id="topbar-avatar-btn" title="Đổi nhanh tài khoản Demo">AL</button>
+          <button class="avatar avatar-user top-avatar border-0" id="topbar-avatar-btn" title="Hồ sơ cá nhân">AL</button>
         </div>
       </header>
 
@@ -393,14 +405,14 @@
     </div>
   </div>
 
-  <!-- Account / Switch Demo Role Modal -->
+  <!-- Account Profile & Password Modal -->
   <div class="modal fade" id="account-modal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
           <div>
-            <span class="eyebrow">TÀI KHOẢN &amp; PHÂN QUYỀN</span>
-            <h2 class="modal-title">Hồ sơ &amp; Đổi nhanh Vai trò</h2>
+            <span class="eyebrow">TÀI KHOẢN CÁ NHÂN</span>
+            <h2 class="modal-title">Hồ sơ &amp; Bảo mật</h2>
           </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
         </div>

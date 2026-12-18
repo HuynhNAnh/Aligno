@@ -143,8 +143,7 @@ builder.Services.AddSwaggerGen(options =>
         Description = """
             **ASP.NET Core 10 Backend API cho nền tảng quản lý dự án & công việc nhóm Aligno**
             - **Mô hình**: Multi-Workspace · Scrumban (Backlog + Sprint + Kanban) · Mandatory PM Review Gate (`BR-04`) · Time Tracking (`BR-07`) · Realtime SignalR (`/hubs/project-board`, `/hubs/notifications`)
-            - **Tài khoản Demo (mật khẩu chung `Aligno@123`)**: `pm@aligno.vn` (PM), `member@aligno.vn` (Team Member), `owner@aligno.vn` (Workspace Owner), `viewer@aligno.vn` (Viewer), `admin@aligno.vn` (System Admin)
-            - **Cách thử nhanh**: Gọi `POST /api/v1/auth/login` → copy `data.accessToken` → dán vào mục **Authentication (Bearer)** ở góc trên.
+            - **Cách xác thực**: Đăng ký (`POST /api/v1/auth/register`) → Xác thực (`POST /api/v1/auth/verify-email`) → Đăng nhập (`POST /api/v1/auth/login`) → dán `data.accessToken` vào mục **Authentication (Bearer)**.
             """
     });
 
@@ -181,7 +180,7 @@ if (app.Configuration.GetValue("Database:AutoMigrate", true))
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     await db.Database.MigrateAsync();
 
-    if (app.Configuration.GetValue("Database:SeedDemoData", true))
+    if (app.Configuration.GetValue("Database:SeedDemoData", false))
     {
         await DbSeeder.SeedAsync(db, logger);
     }

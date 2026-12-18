@@ -32,6 +32,8 @@
     openTaskId: null,
     openTaskDetail: null,
     editingTask: false,
+    pendingInviteToken: null,
+    pendingInviteInfo: null,
     adminData: null
   };
 
@@ -333,7 +335,7 @@
   }
 
   function updateRoleCard() {
-    const role = currentProjectRole();
+    const ws = currentWorkspace();
     const prj = currentProject();
     const badge = document.getElementById("current-role-badge");
     const hint = document.getElementById("role-hint-text");
@@ -342,8 +344,19 @@
       hint.textContent = "Quản trị toàn hệ thống, khóa/mở tài khoản và xem Audit Log.";
       return;
     }
+    if (!ws) {
+      badge.textContent = "Tài khoản mới";
+      hint.textContent = "Tạo Team mới hoặc nhập mã lời mời để bắt đầu làm việc nhóm.";
+      return;
+    }
+    if (!prj) {
+      badge.textContent = `Team ${ws.currentUserRole}`;
+      hint.textContent = "Tạo dự án đầu tiên trong Team hoặc mời thêm đồng đội tham gia.";
+      return;
+    }
+    const role = currentProjectRole();
     badge.textContent = roleLabels[role] || role;
-    if (prj?.status === "Archived") {
+    if (prj.status === "Archived") {
       hint.textContent = "Dự án đang lưu trữ (Archived) — chế độ Chỉ đọc (BR-14).";
     } else if (role === "ProjectManager") {
       hint.textContent = "Quyền PM: Lập Sprint, quản lý Kanban và Duyệt/Từ chối công việc In Review.";
@@ -477,10 +490,11 @@
     try {
       if (state.activeView === "overview") {
         if (!pid) return;
+        const hasBurndownSprint = state.sprints.some(s => s.status === "Active" || s.status === "Completed");
         const [ov, act, bd] = await Promise.all([
           api.get(`/projects/${pid}/reports/overview`),
           api.get(`/projects/${pid}/activities?page=1&pageSize=8`),
-          api.get(`/projects/${pid}/reports/burndown`).catch(() => ({ data: null }))
+          hasBurndownSprint ? api.get(`/projects/${pid}/reports/burndown`).catch(() => ({ data: null })) : Promise.resolve({ data: null })
         ]);
         state.overviewData = ov.data;
         state.activities = act.data || [];
@@ -502,9 +516,10 @@
         document.getElementById("my-task-count").textContent = state.myTasks.filter(t => t.status !== "Done" && t.status !== "Cancelled").length;
       } else if (state.activeView === "reports") {
         if (!pid) return;
+        const hasBurndownSprint = state.sprints.some(s => s.status === "Active" || s.status === "Completed");
         const [ov, bd, vel, wl, ts] = await Promise.all([
           api.get(`/projects/${pid}/reports/overview`),
-          api.get(`/projects/${pid}/reports/burndown`).catch(() => ({ data: null })),
+          hasBurndownSprint ? api.get(`/projects/${pid}/reports/burndown`).catch(() => ({ data: null })) : Promise.resolve({ data: null }),
           api.get(`/projects/${pid}/reports/velocity`),
           api.get(`/projects/${pid}/reports/workload`),
           api.get(`/projects/${pid}/timesheet`)
@@ -600,10 +615,77 @@
   }
 
   function renderEmptyProjectPrompt() {
+    const ws = currentWorkspace();
+    if (!ws) {
+      const inv = state.pendingInviteInfo;
+      return `
+        <div class="report-grid">
+          <section class="panel p-4">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <span class="stat-icon violet"><i class="bi bi-people-fill"></i></span>
+              <div>
+                <h3 class="panel-title mb-0">Tạo Team / Workspace mới</h3>
+                <p class="panel-subtitle mb-0">Bạn sẽ là Chủ sở hữu (Workspace Owner) và có thể mời thành viên, tạo dự án.</p>
+              </div>
+            </div>
+            <form id="onboarding-create-ws-form" class="mt-3 d-grid gap-3">
+              <div>
+                <label class="form-label" for="onb-ws-name">Tên Team / Không gian làm việc</label>
+                <input class="form-control" id="onb-ws-name" maxlength="150" placeholder="VD: Nhóm Đồ Án Web, Studio A..." required>
+              </div>
+              <div>
+                <label class="form-label" for="onb-ws-desc">Mô tả ngắn (tùy chọn)</label>
+                <textarea class="form-control" id="onb-ws-desc" rows="2" placeholder="Mục tiêu hoặc lĩnh vực hoạt động của nhóm..."></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary">Tạo Team &amp; Bắt đầu <i class="bi bi-arrow-right ms-1"></i></button>
+            </form>
+          </section>
+
+          <section class="panel p-4">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <span class="stat-icon blue"><i class="bi bi-envelope-open-fill"></i></span>
+              <div>
+                <h3 class="panel-title mb-0">Tham gia Team qua lời mời</h3>
+                <p class="panel-subtitle mb-0">Nhập mã lời mời (Token) được đồng đội gửi cho bạn.</p>
+              </div>
+            </div>
+            <form id="onboarding-invite-check-form" class="mt-3 d-flex gap-2">
+              <input class="form-control" id="onb-invite-token" value="${esc(state.pendingInviteToken || "")}" placeholder="Dán mã lời mời tại đây..." required>
+              <button type="submit" class="btn btn-outline-primary text-nowrap">Kiểm tra</button>
+            </form>
+            <div id="onb-invite-preview" class="mt-3">
+              ${inv ? renderInvitePreviewCard(inv, state.pendingInviteToken) : `<div class="small text-muted">Hoặc mở trực tiếp đường dẫn lời mời <code>/app/?invite=...</code> do chủ nhóm gửi.</div>`}
+            </div>
+          </section>
+        </div>`;
+    }
+
+    const canCreatePrj = ws.currentUserRole === "Owner" || ws.currentUserRole === "Admin";
     return `<div class="panel p-5 text-center">
-      <h3 class="mb-2">Chưa có dự án nào trong Workspace</h3>
-      <p class="text-muted mb-3">Hãy tạo dự án đầu tiên để bắt đầu quản lý Backlog, Sprint và bảng Kanban Realtime.</p>
-      <button class="btn btn-primary" id="empty-create-project"><i class="bi bi-plus-lg me-1"></i>Tạo dự án mới</button>
+      <h3 class="mb-2">Team "${esc(ws.name)}" chưa có dự án nào</h3>
+      <p class="text-muted mb-3">${canCreatePrj
+        ? "Hãy tạo dự án đầu tiên để thiết lập Product Backlog, Sprint và bảng Kanban, hoặc mời thêm thành viên vào Team."
+        : "Hãy chờ Workspace Owner / Admin tạo dự án và phân quyền cho bạn."}</p>
+      <div class="d-flex justify-content-center gap-2 flex-wrap">
+        ${canCreatePrj ? `<button class="btn btn-primary" id="empty-create-project"><i class="bi bi-plus-lg me-1"></i>Tạo dự án đầu tiên</button>` : ""}
+        <button class="btn btn-light" id="empty-manage-team"><i class="bi bi-people me-1"></i>Quản lý Team &amp; Mời thành viên</button>
+      </div>
+    </div>`;
+  }
+
+  function renderInvitePreviewCard(inv, token) {
+    const expired = inv.status !== "Pending";
+    return `<div class="p-3 rounded border bg-light small">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong>Lời mời gia nhập: ${esc(inv.workspaceName)}</strong>
+        <span class="status-pill ${esc(inv.status)}">${esc(inv.status)}</span>
+      </div>
+      <div class="text-muted mb-1">Người mời: <strong>${esc(inv.invitedByName)}</strong> · Email được mời: <code>${esc(inv.email)}</code></div>
+      <div class="text-muted mb-2">Vai trò Team: <strong>${esc(inv.workspaceRole)}</strong>${inv.projectName ? ` · Dự án: <strong>${esc(inv.projectName)}</strong> (${esc(roleLabels[inv.projectRole] || inv.projectRole)})` : ""}</div>
+      ${!expired ? `<div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-success" data-accept-invite="${esc(token)}"><i class="bi bi-check2 me-1"></i>Chấp nhận tham gia</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" data-decline-invite="${esc(token)}">Từ chối</button>
+      </div>` : `<div class="text-danger">Lời mời này không còn hiệu lực (${esc(inv.status)}).</div>`}
     </div>`;
   }
 
@@ -1643,54 +1725,131 @@
           <small class="text-muted">${esc(u.email)} · ${esc(u.systemRole)}</small>
         </div>
       </div>
-      <div class="demo-roles-title"><i class="bi bi-arrow-left-right me-1"></i>Đổi nhanh sang tài khoản Demo khác để test phân quyền RBAC:</div>
-      <div class="demo-roles-grid mb-3">
-        <button type="button" class="demo-role-btn" data-switch-demo="pm@aligno.vn"><strong>Project Manager</strong><small>pm@aligno.vn</small></button>
-        <button type="button" class="demo-role-btn" data-switch-demo="member@aligno.vn"><strong>Team Member</strong><small>member@aligno.vn</small></button>
-        <button type="button" class="demo-role-btn" data-switch-demo="owner@aligno.vn"><strong>Workspace Owner</strong><small>owner@aligno.vn</small></button>
-        <button type="button" class="demo-role-btn" data-switch-demo="viewer@aligno.vn"><strong>Viewer</strong><small>viewer@aligno.vn</small></button>
-        <button type="button" class="demo-role-btn demo-role-admin" data-switch-demo="admin@aligno.vn"><strong>System Admin</strong><small>admin@aligno.vn</small></button>
-      </div>
+
+      <form id="profile-update-form" class="detail-section">
+        <h6>Cập nhật hồ sơ cá nhân</h6>
+        <div class="mb-2">
+          <label class="form-label">Họ và tên</label>
+          <input class="form-control form-control-sm" id="prof-fullname" value="${esc(u.fullName)}" maxlength="150" required>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label">Chức danh</label>
+            <input class="form-control form-control-sm" id="prof-jobtitle" value="${esc(u.jobTitle || "")}" maxlength="100" placeholder="Developer / PM / QA">
+          </div>
+          <div class="col-6">
+            <label class="form-label">Múi giờ</label>
+            <input class="form-control form-control-sm" id="prof-tz" value="${esc(u.timeZone || "Asia/Ho_Chi_Minh")}" required>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-sm btn-primary">Lưu hồ sơ</button>
+      </form>
+
+      <form id="password-change-form" class="detail-section">
+        <h6>Đổi mật khẩu</h6>
+        <div class="mb-2">
+          <label class="form-label">Mật khẩu hiện tại</label>
+          <input type="password" class="form-control form-control-sm" id="pwd-current" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Mật khẩu mới (tối thiểu 6 ký tự)</label>
+          <input type="password" class="form-control form-control-sm" id="pwd-new" minlength="6" required>
+        </div>
+        <button type="submit" class="btn btn-sm btn-outline-primary">Cập nhật mật khẩu</button>
+      </form>
+
       <button type="button" class="btn btn-outline-danger w-100" id="modal-logout-btn"><i class="bi bi-box-arrow-right me-1"></i>Đăng xuất</button>`;
     modals.account.show();
+  }
+
+  function renderWorkspaceInvitationsList(invitations) {
+    if (!invitations || !invitations.length) {
+      return `<div class="mt-3 pt-2 border-top small text-muted">Chưa có lời mời nào đang chờ xử lý.</div>`;
+    }
+    return `<div class="mt-3 pt-2 border-top">
+      <div class="small fw-bold text-muted mb-1">Lời mời đã gửi (${invitations.length})</div>
+      ${invitations.slice(0, 8).map(inv => `<div class="d-flex justify-content-between align-items-center py-1 border-bottom small">
+        <div><strong>${esc(inv.email)}</strong> · ${esc(inv.workspaceRole)}${inv.projectName ? ` / ${esc(inv.projectName)} (${esc(inv.projectRole)})` : ""}</div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="status-pill ${esc(inv.status)}">${esc(inv.status)}</span>
+          ${inv.status === "Pending" ? `<button type="button" class="btn btn-sm text-danger p-0 border-0" data-revoke-invite="${esc(inv.id)}" title="Thu hồi"><i class="bi bi-x-circle"></i></button>` : ""}
+        </div>
+      </div>`).join("")}
+    </div>`;
   }
 
   async function openWorkspaceModal() {
     const ws = currentWorkspace();
     let members = [];
+    let invitations = [];
+    const isAdmin = ws && (ws.currentUserRole === "Owner" || ws.currentUserRole === "Admin");
     if (ws) {
       try {
         members = (await api.get(`/workspaces/${ws.id}/members`)).data || [];
       } catch {}
+      if (isAdmin) {
+        try {
+          invitations = (await api.get(`/workspaces/${ws.id}/invitations`)).data || [];
+        } catch {}
+      }
     }
-    const isAdmin = ws && (ws.currentUserRole === "Owner" || ws.currentUserRole === "Admin");
+
+    const projectOptions = `<option value="">Chỉ vào Team (không gán dự án)</option>` +
+      state.projects.map(p => `<option value="${esc(p.id)}" ${p.id === state.activeProjectId ? "selected" : ""}>${esc(p.name)} (${esc(p.projectKey)})</option>`).join("");
+
     document.getElementById("workspace-modal-content").innerHTML = `
       <div class="modal-header border-bottom">
-        <div><span class="eyebrow">MULTI-WORKSPACE</span><h2 class="modal-title">${esc(ws?.name || "Quản lý Workspace")}</h2></div>
+        <div><span class="eyebrow">QUẢN LÝ TEAM &amp; WORKSPACE</span><h2 class="modal-title">${esc(ws?.name || "Chưa tham gia Team nào")}</h2></div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
         ${ws ? `<div class="detail-section">
-          <h6>Thành viên Workspace (${members.length})</h6>
-          ${members.map(m => `<div class="d-flex justify-content-between py-1 border-bottom small">
+          <h6>Thành viên Team (${members.length})</h6>
+          ${members.map(m => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-1 border-bottom small">
             <div><strong>${esc(m.fullName)}</strong> <span class="text-muted">(${esc(m.email)})</span></div>
-            <span class="badge-role">${esc(m.role)}</span>
+            <div class="d-flex align-items-center gap-1">
+              ${isAdmin && m.role !== "Owner"
+                ? `<select class="form-select form-select-sm" style="width:110px" data-change-ws-role="${esc(m.userId)}">
+                    <option value="Member" ${m.role === "Member" ? "selected" : ""}>Member</option>
+                    <option value="Admin" ${m.role === "Admin" ? "selected" : ""}>Admin</option>
+                  </select>
+                  <button type="button" class="btn btn-sm btn-outline-danger" data-remove-ws-member="${esc(m.userId)}" title="Gỡ khỏi Team"><i class="bi bi-person-dash"></i></button>`
+                : `<span class="badge-role">${esc(m.role)}</span>`}
+            </div>
           </div>`).join("")}
         </div>` : ""}
+
         ${isAdmin ? `<div class="detail-section">
           <h6>Mời thành viên mới qua Email</h6>
-          <form id="ws-invite-form" class="row g-2">
-            <div class="col-6"><input class="form-control form-control-sm" id="invite-email" type="email" placeholder="email@congty.vn" required></div>
-            <div class="col-3"><select class="form-select form-select-sm" id="invite-role"><option value="Member">Member</option><option value="Admin">Admin</option></select></div>
-            <div class="col-3"><button class="btn btn-sm btn-primary w-100" type="submit">Gửi mời</button></div>
+          <form id="ws-invite-form" class="d-grid gap-2">
+            <div class="row g-2">
+              <div class="col-7"><input class="form-control form-control-sm" id="invite-email" type="email" placeholder="email-dong-doi@congty.vn" required></div>
+              <div class="col-5"><select class="form-select form-select-sm" id="invite-role"><option value="Member">Team Member</option><option value="Admin">Team Admin</option></select></div>
+            </div>
+            <div class="row g-2">
+              <div class="col-6"><select class="form-select form-select-sm" id="invite-project">${projectOptions}</select></div>
+              <div class="col-3"><select class="form-select form-select-sm" id="invite-prj-role"><option value="TeamMember">Member</option><option value="ProjectManager">PM</option><option value="Viewer">Viewer</option></select></div>
+              <div class="col-3"><button class="btn btn-sm btn-primary w-100" type="submit">Gửi mời</button></div>
+            </div>
           </form>
-          <div id="invite-result" class="small text-success mt-2 d-none"></div>
+          <div id="invite-result" class="alert alert-success py-2 px-3 small mt-2 d-none"></div>
+          <div id="ws-invitations-container">${renderWorkspaceInvitationsList(invitations)}</div>
         </div>` : ""}
+
+        <div class="detail-section">
+          <h6>Tham gia Team khác bằng mã lời mời</h6>
+          <form id="modal-invite-check-form" class="d-flex gap-2">
+            <input class="form-control form-control-sm" id="modal-invite-token" placeholder="Dán mã lời mời (Token)..." required>
+            <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Kiểm tra</button>
+          </form>
+          <div id="modal-invite-preview" class="mt-2"></div>
+        </div>
+
         <div class="detail-section mb-0">
-          <h6>Tạo Workspace mới</h6>
+          <h6>Tạo Team / Workspace mới</h6>
           <form id="ws-create-form" class="row g-2">
-            <div class="col-8"><input class="form-control form-control-sm" id="new-ws-name" placeholder="Tên không gian làm việc mới..." required></div>
-            <div class="col-4"><button class="btn btn-sm btn-outline-primary w-100" type="submit">Tạo Workspace</button></div>
+            <div class="col-8"><input class="form-control form-control-sm" id="new-ws-name" placeholder="Tên Team / không gian làm việc mới..." required></div>
+            <div class="col-4"><button class="btn btn-sm btn-outline-primary w-100" type="submit">Tạo Team</button></div>
           </form>
         </div>
       </div>`;
@@ -1758,13 +1917,14 @@
     window.addEventListener("aligno:auth-expired", () => showAuthScreen("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."));
     window.addEventListener("aligno:force-logout", e => showAuthScreen(e.detail?.reason || "Tài khoản đã bị khóa."));
 
-    // Auth tabs
+    // Auth tabs (Login / Register / Forgot Password)
     document.querySelectorAll("[data-auth-tab]").forEach(btn => {
       btn.addEventListener("click", () => {
         const tab = btn.dataset.authTab;
         document.querySelectorAll("[data-auth-tab]").forEach(b => b.classList.toggle("active", b === btn));
         document.getElementById("login-form").classList.toggle("d-none", tab !== "login");
         document.getElementById("register-form").classList.toggle("d-none", tab !== "register");
+        document.getElementById("forgot-form").classList.toggle("d-none", tab !== "forgot");
       });
     });
 
@@ -1784,22 +1944,23 @@
       }
     });
 
-    // Register form (supports Dev inline email verification button!)
+    // Register form (supports Dev inline email verification button when SMTP is not configured)
     document.getElementById("register-form").addEventListener("submit", async e => {
       e.preventDefault();
       const fb = document.getElementById("register-feedback");
       fb.classList.add("d-none");
       try {
+        const regEmail = document.getElementById("reg-email").value.trim();
         const res = await api.post("/auth/register", {
           fullName: document.getElementById("reg-fullname").value.trim(),
-          email: document.getElementById("reg-email").value.trim(),
+          email: regEmail,
           password: document.getElementById("reg-password").value,
           jobTitle: document.getElementById("reg-jobtitle").value.trim() || null
         }, { auth: false });
 
         fb.className = "alert alert-success py-2 px-3 small";
         if (res.data.debugVerificationToken) {
-          fb.innerHTML = `Đăng ký thành công! <button type="button" class="btn btn-sm btn-success ms-2" id="btn-dev-verify" data-token="${esc(res.data.debugVerificationToken)}">Kích hoạt ngay (Dev)</button>`;
+          fb.innerHTML = `Đăng ký thành công! Chưa cấu hình SMTP nên bạn có thể kích hoạt trực tiếp: <div class="mt-2"><button type="button" class="btn btn-sm btn-success" id="btn-dev-verify" data-token="${esc(res.data.debugVerificationToken)}" data-email="${esc(regEmail)}"><i class="bi bi-check2-circle me-1"></i>Xác thực Email ngay</button></div>`;
         } else {
           fb.textContent = res.data.message;
         }
@@ -1811,18 +1972,40 @@
       }
     });
 
-    // 1-Click Demo Role Login on Auth screen
-    document.querySelectorAll("[data-demo-email]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        try {
-          await loginWithCredentials(btn.dataset.demoEmail, "Aligno@123");
-          showToast(`Đã đăng nhập: ${btn.dataset.demoEmail}`);
-        } catch (err) {
-          const errEl = document.getElementById("login-error");
-          errEl.textContent = err.message;
-          errEl.classList.remove("d-none");
+    // Forgot & Reset Password (UC-03)
+    document.getElementById("forgot-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const fb = document.getElementById("forgot-feedback");
+      fb.classList.add("d-none");
+      try {
+        const res = await api.post("/auth/forgot-password", { email: document.getElementById("forgot-email").value.trim() }, { auth: false });
+        fb.className = "alert alert-info py-2 px-3 small";
+        fb.innerHTML = esc(res.data.message) + (res.data.debugResetToken ? ` <div class="mt-1">Mã Dev: <code>${esc(res.data.debugResetToken)}</code></div>` : "");
+        if (res.data.debugResetToken) {
+          document.getElementById("reset-token").value = res.data.debugResetToken;
         }
-      });
+        fb.classList.remove("d-none");
+      } catch (err) {
+        fb.className = "alert alert-danger py-2 px-3 small";
+        fb.textContent = err.message;
+        fb.classList.remove("d-none");
+      }
+    });
+    document.getElementById("btn-do-reset-password").addEventListener("click", async () => {
+      const fb = document.getElementById("forgot-feedback");
+      try {
+        await api.post("/auth/reset-password", {
+          token: document.getElementById("reset-token").value.trim(),
+          newPassword: document.getElementById("reset-new-password").value
+        }, { auth: false });
+        fb.className = "alert alert-success py-2 px-3 small";
+        fb.textContent = "Đặt lại mật khẩu thành công! Bạn có thể quay lại tab Đăng nhập.";
+        fb.classList.remove("d-none");
+      } catch (err) {
+        fb.className = "alert alert-danger py-2 px-3 small";
+        fb.textContent = err.message;
+        fb.classList.remove("d-none");
+      }
     });
 
     // Workspace Switcher
@@ -1835,7 +2018,13 @@
     });
 
     document.getElementById("btn-workspace-manage").addEventListener("click", openWorkspaceModal);
+    document.getElementById("btn-sidebar-team").addEventListener("click", openWorkspaceModal);
     document.getElementById("btn-new-project").addEventListener("click", () => {
+      if (!state.activeWorkspaceId) {
+        showToast("Hãy tạo hoặc tham gia một Team / Workspace trước khi tạo dự án.", true);
+        openWorkspaceModal();
+        return;
+      }
       document.getElementById("project-form").reset();
       modals.createProject.show();
     });
@@ -2000,18 +2189,89 @@
       if (devVerifyBtn) {
         try {
           await api.post("/auth/verify-email", { token: devVerifyBtn.dataset.token }, { auth: false });
-          const fb = document.getElementById("register-feedback");
-          fb.textContent = "Đã kích hoạt Email thành công! Hãy chuyển sang tab Đăng nhập.";
+          const verifiedEmail = devVerifyBtn.dataset.email || "";
+          document.querySelector('[data-auth-tab="login"]')?.click();
+          if (verifiedEmail) document.getElementById("login-email").value = verifiedEmail;
+          const banner = document.getElementById("auth-verify-banner");
+          banner.textContent = "Đã xác thực Email thành công! Hãy đăng nhập để bắt đầu.";
+          banner.classList.remove("d-none");
         } catch (err) { handleError(err); }
         return;
       }
 
-      const switchDemoBtn = e.target.closest("[data-switch-demo]");
-      if (switchDemoBtn) {
+      if (e.target.closest("#empty-manage-team")) {
+        openWorkspaceModal();
+        return;
+      }
+
+      // Accept / Decline Invitation (UC-10)
+      const acceptInvBtn = e.target.closest("[data-accept-invite]");
+      if (acceptInvBtn) {
         try {
-          modals.account.hide();
-          await loginWithCredentials(switchDemoBtn.dataset.switchDemo, "Aligno@123");
-          showToast(`Đã chuyển vai trò sang ${switchDemoBtn.dataset.switchDemo}`);
+          const res = await api.post(`/invitations/${encodeURIComponent(acceptInvBtn.dataset.acceptInvite)}/accept`);
+          state.pendingInviteToken = null;
+          state.pendingInviteInfo = null;
+          sessionStorage.removeItem("aligno_pending_invite");
+          modals.workspace.hide();
+          showToast(`Đã gia nhập Team "${res.data.workspaceName}" thành công!`);
+          state.activeWorkspaceId = res.data.workspaceId;
+          await loadWorkspaces();
+          if (res.data.projectId) {
+            await selectProject(res.data.projectId, false);
+          }
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const declineInvBtn = e.target.closest("[data-decline-invite]");
+      if (declineInvBtn) {
+        try {
+          await api.post(`/invitations/${encodeURIComponent(declineInvBtn.dataset.declineInvite)}/decline`);
+          state.pendingInviteToken = null;
+          state.pendingInviteInfo = null;
+          sessionStorage.removeItem("aligno_pending_invite");
+          showToast("Đã từ chối lời mời.");
+          render();
+          if (document.getElementById("modal-invite-preview")) {
+            document.getElementById("modal-invite-preview").innerHTML = "";
+          }
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      // Copy Invite Link
+      const copyInvBtn = e.target.closest("[data-copy-text]");
+      if (copyInvBtn) {
+        try {
+          await navigator.clipboard.writeText(copyInvBtn.dataset.copyText);
+          showToast("Đã sao chép liên kết lời mời!");
+        } catch {
+          showToast("Hãy bôi đen và copy thủ công.", true);
+        }
+        return;
+      }
+
+      // Revoke Pending Invitation
+      const revokeInvBtn = e.target.closest("[data-revoke-invite]");
+      if (revokeInvBtn && state.activeWorkspaceId) {
+        try {
+          await api.delete(`/workspaces/${state.activeWorkspaceId}/invitations/${revokeInvBtn.dataset.revokeInvite}`);
+          showToast("Đã thu hồi lời mời.");
+          await openWorkspaceModal();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      // Remove Workspace Member (BR-01, BR-10)
+      const rmWsMemBtn = e.target.closest("[data-remove-ws-member]");
+      if (rmWsMemBtn && state.activeWorkspaceId) {
+        if (!window.confirm("Gỡ thành viên này khỏi Team? Các công việc chưa Done của họ sẽ chuyển về Unassigned (BR-10).")) return;
+        try {
+          await api.delete(`/workspaces/${state.activeWorkspaceId}/members/${rmWsMemBtn.dataset.removeWsMember}`);
+          showToast("Đã gỡ thành viên khỏi Team.");
+          await openWorkspaceModal();
         } catch (err) { handleError(err); }
         return;
       }
@@ -2410,6 +2670,19 @@
         return;
       }
 
+      const wsRoleSel = e.target.closest("[data-change-ws-role]");
+      if (wsRoleSel && state.activeWorkspaceId) {
+        try {
+          await api.patch(`/workspaces/${state.activeWorkspaceId}/members/${wsRoleSel.dataset.changeWsRole}/role`, { role: wsRoleSel.value });
+          showToast("Đã cập nhật vai trò thành viên Team.");
+          await openWorkspaceModal();
+        } catch (err) {
+          handleError(err);
+          await openWorkspaceModal();
+        }
+        return;
+      }
+
       const roleSel = e.target.closest("[data-change-prj-role]");
       if (roleSel && state.activeProjectId) {
         try {
@@ -2547,28 +2820,93 @@
           await loadCurrentViewData();
           render();
         } catch (err) { handleError(err); }
+      } else if (e.target.id === "onboarding-create-ws-form") {
+        e.preventDefault();
+        try {
+          const res = await api.post("/workspaces", {
+            name: document.getElementById("onb-ws-name").value.trim(),
+            description: document.getElementById("onb-ws-desc").value.trim() || null
+          });
+          showToast(`Đã tạo Team "${res.data.name}" — bạn là Workspace Owner!`);
+          state.activeWorkspaceId = res.data.id;
+          await loadWorkspaces();
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "onboarding-invite-check-form") {
+        e.preventDefault();
+        const token = document.getElementById("onb-invite-token").value.trim();
+        if (!token) return;
+        try {
+          const res = await api.get(`/invitations/${encodeURIComponent(token)}`);
+          state.pendingInviteToken = token;
+          state.pendingInviteInfo = res.data;
+          document.getElementById("onb-invite-preview").innerHTML = renderInvitePreviewCard(res.data, token);
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "modal-invite-check-form") {
+        e.preventDefault();
+        const token = document.getElementById("modal-invite-token").value.trim();
+        if (!token) return;
+        try {
+          const res = await api.get(`/invitations/${encodeURIComponent(token)}`);
+          document.getElementById("modal-invite-preview").innerHTML = renderInvitePreviewCard(res.data, token);
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "profile-update-form") {
+        e.preventDefault();
+        try {
+          const res = await api.put("/users/me", {
+            fullName: document.getElementById("prof-fullname").value.trim(),
+            jobTitle: document.getElementById("prof-jobtitle").value.trim() || null,
+            timeZone: document.getElementById("prof-tz").value.trim() || "Asia/Ho_Chi_Minh"
+          });
+          state.user = res.data;
+          updateUserChrome();
+          showToast("Đã cập nhật hồ sơ cá nhân.");
+          render();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "password-change-form") {
+        e.preventDefault();
+        try {
+          await api.put("/users/me/password", {
+            currentPassword: document.getElementById("pwd-current").value,
+            newPassword: document.getElementById("pwd-new").value
+          });
+          e.target.reset();
+          showToast("Đã đổi mật khẩu thành công.");
+        } catch (err) { handleError(err); }
       } else if (e.target.id === "ws-invite-form") {
         e.preventDefault();
         const ws = currentWorkspace();
         if (!ws) return;
+        const selectedPrjId = document.getElementById("invite-project")?.value || null;
         try {
           const res = await api.post(`/workspaces/${ws.id}/invitations`, {
             email: document.getElementById("invite-email").value.trim(),
             workspaceRole: document.getElementById("invite-role").value,
-            projectId: state.activeProjectId,
-            projectRole: "TeamMember"
+            projectId: selectedPrjId || null,
+            projectRole: selectedPrjId ? (document.getElementById("invite-prj-role")?.value || "TeamMember") : null
           });
           const out = document.getElementById("invite-result");
-          out.innerHTML = `Đã gửi lời mời tới <strong>${esc(res.data.email)}</strong>${res.data.debugInviteToken ? ` (Dev Token: <code>${esc(res.data.debugInviteToken)}</code>)` : ""}`;
+          const inviteUrl = res.data.debugInviteToken ? `${window.location.origin}/app/?invite=${encodeURIComponent(res.data.debugInviteToken)}` : null;
+          out.innerHTML = `Đã tạo lời mời cho <strong>${esc(res.data.email)}</strong>!` +
+            (res.data.debugInviteToken
+              ? `<div class="mt-2">Mã mời: <code>${esc(res.data.debugInviteToken)}</code></div>
+                 <div class="mt-1 d-flex align-items-center gap-2"><code class="text-truncate" style="max-width:340px">${esc(inviteUrl)}</code><button type="button" class="btn btn-sm btn-outline-success py-0" data-copy-text="${esc(inviteUrl)}">Copy link</button></div>`
+              : "");
           out.classList.remove("d-none");
           e.target.reset();
+          try {
+            const listRes = await api.get(`/workspaces/${ws.id}/invitations`);
+            const box = document.getElementById("ws-invitations-container");
+            if (box) box.innerHTML = renderWorkspaceInvitationsList(listRes.data || []);
+          } catch {}
         } catch (err) { handleError(err); }
       } else if (e.target.id === "ws-create-form") {
         e.preventDefault();
         try {
           const res = await api.post("/workspaces", { name: document.getElementById("new-ws-name").value.trim() });
           modals.workspace.hide();
-          showToast(`Đã tạo Workspace ${res.data.name}.`);
+          showToast(`Đã tạo Team "${res.data.name}".`);
           state.activeWorkspaceId = res.data.id;
           await loadWorkspaces();
           await loadCurrentViewData();
@@ -2667,9 +3005,59 @@
   wireRealtimeListeners();
   wireDomEvents();
 
-  if (api.getAccessToken()) {
-    bootstrapSession();
-  } else {
-    showAuthScreen();
+  async function initApp() {
+    const params = new URLSearchParams(window.location.search);
+    const verifyToken = params.get("verify");
+    const inviteToken = params.get("invite") || sessionStorage.getItem("aligno_pending_invite");
+
+    if (verifyToken) {
+      try {
+        await api.post("/auth/verify-email", { token: verifyToken }, { auth: false });
+        const banner = document.getElementById("auth-verify-banner");
+        banner.textContent = "Đã xác thực Email thành công! Hãy đăng nhập để tiếp tục.";
+        banner.classList.remove("d-none");
+      } catch (err) {
+        const errEl = document.getElementById("login-error");
+        errEl.textContent = err.message;
+        errEl.classList.remove("d-none");
+      }
+      window.history.replaceState({}, "", "/app/");
+    }
+
+    if (inviteToken) {
+      state.pendingInviteToken = inviteToken;
+      sessionStorage.setItem("aligno_pending_invite", inviteToken);
+      try {
+        const invRes = await api.get(`/invitations/${encodeURIComponent(inviteToken)}`);
+        state.pendingInviteInfo = invRes.data;
+        if (!api.getAccessToken()) {
+          const invBanner = document.getElementById("auth-invite-banner");
+          invBanner.innerHTML = `<strong>${esc(invRes.data.invitedByName)}</strong> đã mời <code>${esc(invRes.data.email)}</code> tham gia Team <strong>${esc(invRes.data.workspaceName)}</strong>. Hãy đăng nhập hoặc đăng ký bằng email này để chấp nhận lời mời.`;
+          invBanner.classList.remove("d-none");
+          document.getElementById("login-email").value = invRes.data.email;
+          document.getElementById("reg-email").value = invRes.data.email;
+        }
+      } catch {
+        sessionStorage.removeItem("aligno_pending_invite");
+        state.pendingInviteToken = null;
+      }
+      if (params.has("invite")) window.history.replaceState({}, "", "/app/");
+    }
+
+    if (api.getAccessToken()) {
+      await bootstrapSession();
+      if (state.pendingInviteToken && state.workspaces.length > 0) {
+        await openWorkspaceModal();
+        const modalInput = document.getElementById("modal-invite-token");
+        if (modalInput && state.pendingInviteInfo) {
+          modalInput.value = state.pendingInviteToken;
+          document.getElementById("modal-invite-preview").innerHTML = renderInvitePreviewCard(state.pendingInviteInfo, state.pendingInviteToken);
+        }
+      }
+    } else {
+      showAuthScreen();
+    }
   }
+
+  initApp();
 })();

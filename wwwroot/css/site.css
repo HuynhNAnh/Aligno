@@ -250,7 +250,7 @@ body { font-size: 16px; }
 .auth-subtitle { color: var(--muted); font-size: 13px; margin: 0; }
 .auth-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   padding: 4px;
   border-radius: 10px;

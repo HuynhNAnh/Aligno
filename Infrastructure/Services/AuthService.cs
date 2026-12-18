@@ -83,11 +83,11 @@ public class AuthService
 
         await _db.SaveChangesAsync(ct);
 
-        var baseUrl = _config["Email:FrontendBaseUrl"] ?? "http://localhost:5173";
+        var baseUrl = _config["Email:FrontendBaseUrl"] ?? "http://localhost:5039";
         await _email.SendAsync(
             user.Email,
             "[Aligno] Xác thực tài khoản của bạn",
-            $"<p>Chào {System.Net.WebUtility.HtmlEncode(user.FullName)},</p><p>Vui lòng kích hoạt tài khoản tại: <a href='{baseUrl}/verify-email?token={rawToken}'>Xác thực Email</a> (Token: <code>{rawToken}</code>)</p>",
+            $"<p>Chào {System.Net.WebUtility.HtmlEncode(user.FullName)},</p><p>Vui lòng kích hoạt tài khoản tại: <a href='{baseUrl}/app/?verify={rawToken}'>Xác thực Email</a> (Token: <code>{rawToken}</code>)</p>",
             ct);
 
         return new RegisterResponseDto(
