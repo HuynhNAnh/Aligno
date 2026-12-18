@@ -10,6 +10,10 @@
     projects: [],
     activeProjectId: null,
     projectMembers: [],
+    projectLabels: [],
+    projectColumns: [],
+    projectTasks: [],
+    workspaceMembers: [],
     sprints: [],
     boardData: null,
     backlogData: null,
@@ -27,6 +31,7 @@
     searchTerm: "",
     openTaskId: null,
     openTaskDetail: null,
+    editingTask: false,
     adminData: null
   };
 
@@ -36,6 +41,7 @@
     board: "Bảng công việc",
     backlog: "Công việc tồn",
     reports: "Báo cáo",
+    settings: "Cài đặt dự án",
     admin: "Quản trị hệ thống"
   };
 
@@ -308,12 +314,16 @@
 
     if (projectId) {
       rt.joinProject(projectId);
-      const [membersRes, sprintsRes] = await Promise.all([
+      const [membersRes, sprintsRes, labelsRes, colsRes] = await Promise.all([
         api.get(`/projects/${projectId}/members`),
-        api.get(`/projects/${projectId}/sprints`)
+        api.get(`/projects/${projectId}/sprints`),
+        api.get(`/projects/${projectId}/labels`),
+        api.get(`/projects/${projectId}/columns`)
       ]);
       state.projectMembers = membersRes.data || [];
       state.sprints = sprintsRes.data || [];
+      state.projectLabels = labelsRes.data || [];
+      state.projectColumns = colsRes.data || [];
     }
 
     if (shouldRender) {
@@ -504,6 +514,22 @@
         state.velocityData = vel.data;
         state.workloadData = wl.data;
         state.timesheetData = ts.data;
+      } else if (state.activeView === "settings") {
+        if (!pid) return;
+        const [prjRes, membersRes, colsRes, labelsRes, wsMemRes] = await Promise.all([
+          api.get(`/projects/${pid}`),
+          api.get(`/projects/${pid}/members`),
+          api.get(`/projects/${pid}/columns`),
+          api.get(`/projects/${pid}/labels`),
+          state.activeWorkspaceId ? api.get(`/workspaces/${state.activeWorkspaceId}/members`).catch(() => ({ data: [] })) : Promise.resolve({ data: [] })
+        ]);
+        const idx = state.projects.findIndex(p => p.id === pid);
+        if (idx >= 0 && prjRes.data) state.projects[idx] = prjRes.data;
+        state.projectMembers = membersRes.data || [];
+        state.projectColumns = colsRes.data || [];
+        state.projectLabels = labelsRes.data || [];
+        state.workspaceMembers = wsMemRes.data || [];
+        updateRoleCard();
       } else if (state.activeView === "admin") {
         const [dash, users, audits] = await Promise.all([
           api.get("/admin/dashboard"),
@@ -995,6 +1021,182 @@
     </div>`;
   }
 
+  function renderSettings() {
+    const prj = currentProject();
+    if (!prj) return renderEmptyProjectPrompt();
+
+    const pm = isPmOrAbove();
+    const archived = prj.status === "Archived";
+    const canWrite = pm && !archived;
+    const ws = currentWorkspace();
+    const canDeletePrj = ws && (ws.currentUserRole === "Owner" || ws.currentUserRole === "Admin");
+
+    const memberIds = new Set(state.projectMembers.map(m => m.userId));
+    const addableWsMembers = (state.workspaceMembers || []).filter(m => !memberIds.has(m.userId));
+    const cols = state.projectColumns || [];
+    const labels = state.projectLabels || [];
+
+    return `${pageHeading(
+      esc(prj.name.toUpperCase()),
+      "Cài đặt dự án",
+      "Quản lý cấu hình chung, lưu trữ (BR-14), phân quyền thành viên (UC-15), cột Kanban/WIP (UC-21) và bộ nhãn (UC-27).",
+      pm ? (archived
+        ? `<button class="btn btn-success" id="btn-restore-project"><i class="bi bi-arrow-counterclockwise me-1"></i>Khôi phục dự án</button>`
+        : `<button class="btn btn-outline-warning" id="btn-archive-project"><i class="bi bi-archive me-1"></i>Lưu trữ (Archive)</button>`) : ""
+    )}
+    ${archived ? `<div class="alert alert-warning d-flex align-items-center justify-content-between py-2 px-3 mb-3 small">
+      <span><i class="bi bi-lock-fill me-1"></i><strong>Dự án đang ở trạng thái Archived (BR-14).</strong> Toàn bộ thao tác ghi đang bị khóa ở chế độ Chỉ đọc.</span>
+      ${pm ? `<button class="btn btn-sm btn-success" id="btn-restore-project-banner">Khôi phục ngay</button>` : ""}
+    </div>` : ""}
+
+    <div class="report-grid mb-3">
+      <!-- 1. General Settings & Archive -->
+      <section class="panel">
+        <div class="panel-header">
+          <div><h2 class="panel-title">Thông tin &amp; Cấu hình dự án</h2><p class="panel-subtitle">Mã dự án: <strong>${esc(prj.projectKey)}</strong> · Trạng thái: <span class="status-pill ${esc(prj.status)}">${esc(prj.status)}</span></p></div>
+        </div>
+        <form id="project-settings-form" class="p-3 pt-0 d-grid gap-2">
+          <div>
+            <label class="form-label">Tên dự án</label>
+            <input class="form-control form-control-sm" id="set-prj-name" value="${esc(prj.name)}" maxlength="150" ${canWrite ? "required" : "disabled"}>
+          </div>
+          <div>
+            <label class="form-label">Mô tả</label>
+            <textarea class="form-control form-control-sm" id="set-prj-desc" rows="2" ${canWrite ? "" : "disabled"}>${esc(prj.description || "")}</textarea>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label">Quyền xem</label>
+              <select class="form-select form-select-sm" id="set-prj-vis" ${canWrite ? "" : "disabled"}>
+                <option value="Workspace" ${prj.visibility === "Workspace" ? "selected" : ""}>Mọi thành viên Workspace</option>
+                <option value="Private" ${prj.visibility === "Private" ? "selected" : ""}>Riêng tư (Private)</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label">Độ dài Sprint (ngày)</label>
+              <input type="number" min="1" max="90" class="form-control form-control-sm" id="set-prj-days" value="${prj.defaultSprintDays || 14}" ${canWrite ? "" : "disabled"}>
+            </div>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label">Ngày bắt đầu</label>
+              <input type="date" class="form-control form-control-sm" id="set-prj-start" value="${esc(prj.startDate || "")}" ${canWrite ? "" : "disabled"}>
+            </div>
+            <div class="col-6">
+              <label class="form-label">Ngày kết thúc</label>
+              <input type="date" class="form-control form-control-sm" id="set-prj-end" value="${esc(prj.endDate || "")}" ${canWrite ? "" : "disabled"}>
+            </div>
+          </div>
+          <div class="d-flex justify-content-between align-items-center pt-2">
+            ${canWrite ? `<button type="submit" class="btn btn-sm btn-primary">Lưu cấu hình</button>` : `<span class="small text-muted">Chỉ PM mới có quyền chỉnh sửa khi dự án đang hoạt động.</span>`}
+            ${canDeletePrj ? `<button type="button" class="btn btn-sm btn-outline-danger" id="btn-delete-project"><i class="bi bi-trash me-1"></i>Xóa mềm dự án</button>` : ""}
+          </div>
+        </form>
+      </section>
+
+      <!-- 2. Project Members RBAC (UC-15, BR-02, BR-10) -->
+      <section class="panel">
+        <div class="panel-header">
+          <div><h2 class="panel-title">Thành viên dự án (${state.projectMembers.length})</h2><p class="panel-subtitle">Chỉ thêm thành viên đã thuộc Workspace (BR-02); gỡ thành viên chuyển Task chưa Done về Unassigned (BR-10)</p></div>
+        </div>
+        <div class="backlog-table-wrap">
+          <table class="backlog-table">
+            <thead><tr><th>Thành viên</th><th>Vai trò dự án</th>${canWrite ? "<th></th>" : ""}</tr></thead>
+            <tbody>
+              ${state.projectMembers.map(m => `<tr>
+                <td><strong>${esc(m.fullName)}</strong><div class="small text-muted">${esc(m.email)}</div></td>
+                <td>${canWrite
+                  ? `<select class="form-select form-select-sm" style="max-width:155px" data-change-prj-role="${esc(m.userId)}">
+                      <option value="ProjectManager" ${m.role === "ProjectManager" ? "selected" : ""}>Project Manager</option>
+                      <option value="TeamMember" ${m.role === "TeamMember" ? "selected" : ""}>Team Member</option>
+                      <option value="Viewer" ${m.role === "Viewer" ? "selected" : ""}>Viewer</option>
+                    </select>`
+                  : `<span class="badge-role">${esc(roleLabels[m.role] || m.role)}</span>`}</td>
+                ${canWrite ? `<td>${m.userId !== state.user?.id ? `<button type="button" class="btn btn-sm btn-outline-danger" data-remove-prj-member="${esc(m.userId)}" title="Gỡ khỏi dự án"><i class="bi bi-person-dash"></i></button>` : ""}</td>` : ""}
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+        ${canWrite ? `<form id="prj-add-member-form" class="p-3 border-top d-flex flex-wrap gap-2">
+          ${addableWsMembers.length
+            ? `<select class="form-select form-select-sm flex-fill" id="add-prj-member-user" required>
+                ${addableWsMembers.map(m => `<option value="${esc(m.userId)}">${esc(m.fullName)} (${esc(m.email)})</option>`).join("")}
+              </select>
+              <select class="form-select form-select-sm" style="width:140px" id="add-prj-member-role">
+                <option value="TeamMember">Team Member</option>
+                <option value="ProjectManager">Project Manager</option>
+                <option value="Viewer">Viewer</option>
+              </select>
+              <button type="submit" class="btn btn-sm btn-primary">Thêm</button>`
+            : `<span class="small text-muted">Tất cả thành viên Workspace đã có trong dự án. Hãy mời thêm tại quản lý Workspace.</span>`}
+        </form>` : ""}
+      </section>
+    </div>
+
+    <div class="report-grid">
+      <!-- 3. Kanban Columns & WIP Limits (UC-21, BR-09) -->
+      <section class="panel">
+        <div class="panel-header">
+          <div><h2 class="panel-title">Cột Kanban &amp; Giới hạn WIP (${cols.length})</h2><p class="panel-subtitle">2 cột lõi In Review &amp; Done được bảo vệ không thể xóa (BR-09)</p></div>
+        </div>
+        <div class="backlog-table-wrap">
+          <table class="backlog-table">
+            <thead><tr><th>Thứ tự</th><th>Tên cột</th><th>Nhóm</th><th>WIP</th>${canWrite ? "<th>Hành động</th>" : ""}</tr></thead>
+            <tbody>
+              ${cols.map((c, idx) => `<tr>
+                <td>
+                  ${canWrite ? `<div class="btn-group btn-group-sm">
+                    <button type="button" class="btn btn-light py-0 px-1" data-move-col="${esc(c.id)}" data-dir="-1" ${idx === 0 ? "disabled" : ""} title="Lên"><i class="bi bi-chevron-up"></i></button>
+                    <button type="button" class="btn btn-light py-0 px-1" data-move-col="${esc(c.id)}" data-dir="1" ${idx === cols.length - 1 ? "disabled" : ""} title="Xuống"><i class="bi bi-chevron-down"></i></button>
+                  </div>` : (idx + 1)}
+                </td>
+                <td>
+                  <span class="d-inline-block rounded-circle me-1" style="width:8px;height:8px;background:${esc(c.colorHex || "#635bff")}"></span>
+                  <strong>${esc(c.name)}</strong>
+                  ${c.isSystemColumn ? `<span class="badge bg-warning-subtle text-warning ms-1">Hệ thống · BR-09</span>` : ""}
+                </td>
+                <td>${esc(c.columnCategory)}</td>
+                <td>${c.wipLimit ?? "Không giới hạn"}</td>
+                ${canWrite ? `<td>
+                  <button type="button" class="btn btn-sm btn-light" data-edit-col="${esc(c.id)}" data-col-name="${esc(c.name)}" data-col-wip="${c.wipLimit ?? ""}" data-col-color="${esc(c.colorHex || "#3B82F6")}" title="Sửa tên/WIP"><i class="bi bi-pencil"></i></button>
+                  <button type="button" class="btn btn-sm btn-outline-danger ms-1" data-delete-col="${esc(c.id)}" data-col-sys="${c.isSystemColumn}" title="${c.isSystemColumn ? "Cột hệ thống được bảo vệ (BR-09)" : "Xóa cột tùy chỉnh"}"><i class="bi bi-trash"></i></button>
+                </td>` : ""}
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+        ${canWrite ? `<form id="col-add-form" class="p-3 border-top row g-2 align-items-center">
+          <div class="col-4"><input class="form-control form-control-sm" id="new-col-name" placeholder="Tên cột (VD: QA Test)" required></div>
+          <div class="col-3"><select class="form-select form-select-sm" id="new-col-cat"><option value="InProgress">InProgress</option><option value="Blocked">Blocked</option><option value="ToDo">ToDo</option></select></div>
+          <div class="col-2"><input type="number" min="1" class="form-control form-control-sm" id="new-col-wip" placeholder="WIP"></div>
+          <div class="col-3"><button type="submit" class="btn btn-sm btn-primary w-100">+ Thêm cột</button></div>
+        </form>` : ""}
+      </section>
+
+      <!-- 4. Project Labels (UC-27) -->
+      <section class="panel">
+        <div class="panel-header">
+          <div><h2 class="panel-title">Nhãn phân loại công việc (${labels.length})</h2><p class="panel-subtitle">Dùng để gắn thẻ và phân nhóm trực quan trên Kanban Board</p></div>
+        </div>
+        <div class="p-3 pt-0">
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            ${labels.length ? labels.map(l => `
+              <span class="d-inline-flex align-items-center gap-1 px-2 py-1 rounded" style="background:${esc(l.colorHex)}18;color:${esc(l.colorHex)};font-size:12px;font-weight:700">
+                <span class="rounded-circle" style="width:7px;height:7px;background:${esc(l.colorHex)}"></span>
+                ${esc(l.name)}
+                ${canWrite ? `<button type="button" class="btn btn-sm p-0 border-0 ms-1" style="color:${esc(l.colorHex)}" data-delete-label="${esc(l.id)}" title="Xóa nhãn"><i class="bi bi-x"></i></button>` : ""}
+              </span>`).join("") : `<span class="small text-muted">Chưa có nhãn nào.</span>`}
+          </div>
+          ${canWrite ? `<form id="label-add-form" class="d-flex gap-2 border-top pt-3">
+            <input type="color" class="form-control form-control-color form-control-sm" id="new-label-color" value="#635bff" title="Chọn màu nhãn">
+            <input class="form-control form-control-sm" id="new-label-name" maxlength="50" placeholder="Tên nhãn mới (VD: Mobile, API)..." required>
+            <button type="submit" class="btn btn-sm btn-primary text-nowrap">Thêm nhãn</button>
+          </form>` : ""}
+        </div>
+      </section>
+    </div>`;
+  }
+
   function renderAdmin() {
     if (state.user?.systemRole !== "SystemAdmin") {
       return `<div class="panel p-5 text-center text-muted">Trang này chỉ dành cho System Admin.</div>`;
@@ -1056,6 +1258,7 @@
       backlog: renderBacklog,
       "my-tasks": renderMyTasks,
       reports: renderReports,
+      settings: renderSettings,
       admin: renderAdmin
     };
     document.getElementById("view-content").innerHTML = (renderers[state.activeView] || renderOverview)();
@@ -1079,6 +1282,7 @@
   async function openTaskDetail(taskId) {
     try {
       state.openTaskId = taskId;
+      state.editingTask = false;
       await rt.joinTask(taskId);
       await refreshOpenTaskDetail();
       modals.taskDetail.show();
@@ -1097,6 +1301,15 @@
       api.get(`/tasks/${taskId}/time-logs`),
       api.get(`/tasks/${taskId}/activities?page=1&pageSize=20`)
     ]);
+    const pid = detailRes.data.projectId;
+    if (pid) {
+      const [tasksRes, labelsRes] = await Promise.all([
+        api.get(`/projects/${pid}/tasks?page=1&pageSize=100`).catch(() => ({ data: [] })),
+        api.get(`/projects/${pid}/labels`).catch(() => ({ data: [] }))
+      ]);
+      state.projectTasks = tasksRes.data || [];
+      state.projectLabels = labelsRes.data || [];
+    }
     state.openTaskDetail = {
       task: detailRes.data,
       comments: commentsRes.data || [],
@@ -1141,6 +1354,68 @@
     }
 
     const todayStr = new Date().toISOString().slice(0, 10);
+    const eligibleAssignees = state.projectMembers.filter(m => m.role !== "Viewer");
+    const taskLabelIds = new Set((t.labels || []).map(l => l.id));
+    const depCandidates = (state.projectTasks || []).filter(other => other.id !== t.id && !(t.dependencies || []).some(dp => dp.dependsOnTaskId === other.id));
+    const dueDateValue = t.dueDate ? new Date(t.dueDate).toISOString().slice(0, 10) : "";
+
+    const editFormHtml = `
+      <form id="task-edit-form" data-task-id="${esc(t.id)}" data-rv="${esc(t.rowVersion)}" class="detail-section border-primary">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="mb-0 text-primary"><i class="bi bi-pencil-square me-1"></i>Chỉnh sửa công việc (RowVersion BR-08)</h6>
+          <button type="button" class="btn btn-sm btn-light" id="btn-cancel-edit-task">Hủy</button>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Tiêu đề</label>
+          <input class="form-control form-control-sm" id="edit-task-title" value="${esc(t.title)}" maxlength="255" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Mô tả</label>
+          <textarea class="form-control form-control-sm" id="edit-task-desc" rows="3">${esc(t.description || "")}</textarea>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-4">
+            <label class="form-label">Loại</label>
+            <select class="form-select form-select-sm" id="edit-task-type">
+              <option value="Task" ${t.taskType === "Task" ? "selected" : ""}>Task</option>
+              <option value="Story" ${t.taskType === "Story" ? "selected" : ""}>Story</option>
+              <option value="Bug" ${t.taskType === "Bug" ? "selected" : ""}>Bug</option>
+            </select>
+          </div>
+          <div class="col-4">
+            <label class="form-label">Ưu tiên</label>
+            <select class="form-select form-select-sm" id="edit-task-priority">
+              <option value="Low" ${t.priority === "Low" ? "selected" : ""}>Thấp</option>
+              <option value="Medium" ${t.priority === "Medium" ? "selected" : ""}>Trung bình</option>
+              <option value="High" ${t.priority === "High" ? "selected" : ""}>Cao</option>
+              <option value="Urgent" ${t.priority === "Urgent" ? "selected" : ""}>Khẩn cấp</option>
+            </select>
+          </div>
+          <div class="col-4">
+            <label class="form-label">Người phụ trách</label>
+            <select class="form-select form-select-sm" id="edit-task-assignee">
+              <option value="">-- Chưa gán --</option>
+              ${eligibleAssignees.map(m => `<option value="${esc(m.userId)}" ${t.assignee?.id === m.userId ? "selected" : ""}>${esc(m.fullName)}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-4"><label class="form-label">Story Points</label><input type="number" min="0" step="0.5" class="form-control form-control-sm" id="edit-task-points" value="${t.storyPoints ?? ""}"></div>
+          <div class="col-4"><label class="form-label">Giờ ước lượng</label><input type="number" min="0" step="0.5" class="form-control form-control-sm" id="edit-task-est" value="${t.estimateHours ?? ""}"></div>
+          <div class="col-4"><label class="form-label">Hạn chót</label><input type="date" class="form-control form-control-sm" id="edit-task-due" value="${dueDateValue}"></div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Nhãn (Labels)</label>
+          <div class="d-flex flex-wrap gap-2">
+            ${(state.projectLabels || []).map(l => `
+              <label class="d-inline-flex align-items-center gap-1 px-2 py-1 rounded border small" style="cursor:pointer;background:${esc(l.colorHex)}12;color:${esc(l.colorHex)}">
+                <input type="checkbox" class="form-check-input mt-0 edit-task-label-cb" value="${esc(l.id)}" ${taskLabelIds.has(l.id) ? "checked" : ""}>
+                ${esc(l.name)}
+              </label>`).join("") || `<span class="small text-muted">Chưa có nhãn nào trong dự án.</span>`}
+          </div>
+        </div>
+        <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-check2 me-1"></i>Lưu thay đổi</button>
+      </form>`;
 
     document.getElementById("task-detail-content").innerHTML = `
       <div class="modal-header border-bottom">
@@ -1149,17 +1424,47 @@
           <h2 class="modal-title">${esc(t.title)}</h2>
         </div>
         <div class="d-flex align-items-center gap-2">
+          ${canEdit ? `<button type="button" class="btn btn-sm ${state.editingTask ? "btn-primary" : "btn-outline-primary"}" id="btn-toggle-edit-task" title="Chỉnh sửa thông tin Task"><i class="bi bi-pencil me-1"></i>Sửa</button>` : ""}
           ${isPmOrAbove() && !archived && !t.isLocked ? `<button type="button" class="btn btn-sm btn-outline-danger" data-delete-task="${esc(t.id)}" title="Xóa mềm công việc"><i class="bi bi-trash"></i></button>` : ""}
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
         </div>
       </div>
       <div class="modal-body">
         ${reviewBar}
+        ${state.editingTask && canEdit ? editFormHtml : ""}
         <div class="task-detail-grid">
           <div>
             <div class="detail-section">
-              <h6>Mô tả</h6>
+              <h6>Mô tả &amp; Nhãn</h6>
+              <div class="d-flex flex-wrap gap-1 mb-2">
+                ${(t.labels || []).map(l => `<span class="task-tag" style="background:${esc(l.colorHex)}18;color:${esc(l.colorHex)}">${esc(l.name)}</span>`).join("") || `<span class="small text-muted">Chưa gắn nhãn</span>`}
+              </div>
               <p class="mb-0 small" style="white-space:pre-wrap">${esc(t.description || "Chưa có mô tả chi tiết.")}</p>
+            </div>
+
+            <div class="detail-section">
+              <h6>Phụ thuộc công việc / Dependencies (${(t.dependencies || []).length})</h6>
+              <div class="mb-2">
+                ${(t.dependencies || []).map(dp => `
+                  <div class="d-flex align-items-center justify-content-between py-1 border-bottom small">
+                    <span class="clickable-row" data-open-task="${esc(dp.dependsOnTaskId)}">
+                      <span class="badge bg-secondary-subtle text-secondary me-1">${esc(dp.dependencyType)}</span>
+                      <strong>${esc(dp.dependsOnTaskCode)}</strong> — ${esc(dp.dependsOnTaskTitle)}
+                      <span class="status-pill ${esc(dp.dependsOnTaskStatus)} ms-1">${esc(statusLabels[dp.dependsOnTaskStatus] || dp.dependsOnTaskStatus)}</span>
+                    </span>
+                    ${canEdit ? `<button type="button" class="btn btn-sm text-danger p-0 border-0" data-delete-dep="${esc(dp.id)}" data-task-id="${esc(t.id)}"><i class="bi bi-x"></i></button>` : ""}
+                  </div>`).join("") || `<div class="small text-muted">Chưa có liên kết phụ thuộc.</div>`}
+              </div>
+              ${canEdit && depCandidates.length ? `<form id="dep-add-form" data-task-id="${esc(t.id)}" class="d-flex gap-1 mt-2">
+                <select class="form-select form-select-sm" style="width:125px" id="dep-type-select">
+                  <option value="BlockedBy">Bị chặn bởi</option>
+                  <option value="RelatesTo">Liên quan tới</option>
+                </select>
+                <select class="form-select form-select-sm flex-fill" id="dep-target-select">
+                  ${depCandidates.map(other => `<option value="${esc(other.id)}">${esc(other.taskCode)} — ${esc(other.title)}</option>`).join("")}
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Liên kết</button>
+              </form>` : ""}
             </div>
 
             <div class="detail-section">
@@ -1933,6 +2238,142 @@
         return;
       }
 
+      // Toggle Inline Task Edit Form
+      if (e.target.closest("#btn-toggle-edit-task")) {
+        state.editingTask = !state.editingTask;
+        renderTaskDetailModal();
+        return;
+      }
+      if (e.target.closest("#btn-cancel-edit-task")) {
+        state.editingTask = false;
+        renderTaskDetailModal();
+        return;
+      }
+
+      // Delete Task Dependency
+      const delDepBtn = e.target.closest("[data-delete-dep]");
+      if (delDepBtn) {
+        try {
+          await api.delete(`/tasks/${delDepBtn.dataset.taskId}/dependencies/${delDepBtn.dataset.deleteDep}`);
+          showToast("Đã gỡ liên kết phụ thuộc.");
+          await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      // Project Settings: Archive / Restore / Delete Project
+      if (e.target.closest("#btn-archive-project") && state.activeProjectId) {
+        if (!window.confirm("Lưu trữ dự án sẽ khóa toàn bộ quyền ghi sang chế độ Chỉ đọc (BR-14). Tiếp tục?")) return;
+        try {
+          await api.post(`/projects/${state.activeProjectId}/archive`);
+          showToast("Đã lưu trữ dự án (chế độ Chỉ đọc — BR-14).");
+          await loadProjects(state.activeWorkspaceId);
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+      if ((e.target.closest("#btn-restore-project") || e.target.closest("#btn-restore-project-banner")) && state.activeProjectId) {
+        try {
+          await api.post(`/projects/${state.activeProjectId}/restore`);
+          showToast("Đã khôi phục dự án sang trạng thái Active.");
+          await loadProjects(state.activeWorkspaceId);
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+      if (e.target.closest("#btn-delete-project") && state.activeProjectId) {
+        if (!window.confirm("Bạn chắc chắn muốn xóa mềm dự án này (BR-13)?")) return;
+        try {
+          await api.delete(`/projects/${state.activeProjectId}`);
+          showToast("Đã xóa mềm dự án.");
+          state.activeProjectId = null;
+          await loadProjects(state.activeWorkspaceId);
+          await setView("overview");
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      // Project Settings: Remove Project Member (BR-10)
+      const rmPrjMemBtn = e.target.closest("[data-remove-prj-member]");
+      if (rmPrjMemBtn && state.activeProjectId) {
+        if (!window.confirm("Gỡ thành viên khỏi dự án? Các công việc chưa Done đang giao cho họ sẽ tự chuyển về Unassigned (BR-10).")) return;
+        try {
+          await api.delete(`/projects/${state.activeProjectId}/members/${rmPrjMemBtn.dataset.removePrjMember}`);
+          showToast("Đã gỡ thành viên khỏi dự án.");
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      // Project Settings: Reorder / Edit / Delete Kanban Columns (UC-21, BR-09)
+      const moveColBtn = e.target.closest("[data-move-col]");
+      if (moveColBtn && state.activeProjectId) {
+        const colId = moveColBtn.dataset.moveCol;
+        const dir = Number(moveColBtn.dataset.dir);
+        const ids = (state.projectColumns || []).map(c => c.id);
+        const i = ids.indexOf(colId);
+        const targetIdx = i + dir;
+        if (i >= 0 && targetIdx >= 0 && targetIdx < ids.length) {
+          [ids[i], ids[targetIdx]] = [ids[targetIdx], ids[i]];
+          try {
+            await api.patch(`/projects/${state.activeProjectId}/columns/reorder`, { orderedColumnIds: ids });
+            showToast("Đã cập nhật thứ tự cột Kanban.");
+            await loadCurrentViewData();
+            render();
+          } catch (err) { handleError(err); }
+        }
+        return;
+      }
+
+      const editColBtn = e.target.closest("[data-edit-col]");
+      if (editColBtn && state.activeProjectId) {
+        const newName = window.prompt("Nhập tên cột Kanban:", editColBtn.dataset.colName || "");
+        if (!newName || !newName.trim()) return;
+        const wipRaw = window.prompt("Giới hạn WIP (để trống nếu không giới hạn):", editColBtn.dataset.colWip || "");
+        const wipLimit = wipRaw && wipRaw.trim() ? Number(wipRaw) : null;
+        try {
+          await api.put(`/projects/${state.activeProjectId}/columns/${editColBtn.dataset.editCol}`, {
+            name: newName.trim(),
+            wipLimit,
+            colorHex: editColBtn.dataset.colColor || "#3B82F6"
+          });
+          showToast("Đã cập nhật cột Kanban.");
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const delColBtn = e.target.closest("[data-delete-col]");
+      if (delColBtn && state.activeProjectId) {
+        const colId = delColBtn.dataset.deleteCol;
+        const fallbackCol = (state.projectColumns || []).find(c => c.id !== colId && !c.isSystemColumn)
+          || (state.projectColumns || []).find(c => c.id !== colId);
+        const query = fallbackCol ? `?targetColumnId=${encodeURIComponent(fallbackCol.id)}` : "";
+        try {
+          await api.delete(`/projects/${state.activeProjectId}/columns/${colId}${query}`);
+          showToast("Đã xóa cột Kanban tùy chỉnh.");
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      // Project Settings: Delete Label
+      const delLabelBtn = e.target.closest("[data-delete-label]");
+      if (delLabelBtn && state.activeProjectId) {
+        try {
+          await api.delete(`/projects/${state.activeProjectId}/labels/${delLabelBtn.dataset.deleteLabel}`);
+          showToast("Đã xóa nhãn.");
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
       const notifItem = e.target.closest("[data-notif-id]");
       if (notifItem) {
         try {
@@ -1958,7 +2399,7 @@
       }
     });
 
-    // Delegated Change & Submit events inside dynamic modals
+    // Delegated Change & Submit events inside dynamic modals / settings
     document.addEventListener("change", async e => {
       const subCb = e.target.closest("[data-toggle-subtask]");
       if (subCb) {
@@ -1966,11 +2407,117 @@
           await api.patch(`/tasks/${subCb.dataset.taskId}/subtasks/${subCb.dataset.toggleSubtask}`, { isCompleted: subCb.checked });
           await refreshOpenTaskDetail();
         } catch (err) { handleError(err); }
+        return;
+      }
+
+      const roleSel = e.target.closest("[data-change-prj-role]");
+      if (roleSel && state.activeProjectId) {
+        try {
+          await api.patch(`/projects/${state.activeProjectId}/members/${roleSel.dataset.changePrjRole}`, { role: roleSel.value });
+          showToast("Đã cập nhật vai trò thành viên dự án.");
+          await loadCurrentViewData();
+          render();
+        } catch (err) {
+          handleError(err);
+          await loadCurrentViewData();
+          render();
+        }
       }
     });
 
     document.addEventListener("submit", async e => {
-      if (e.target.id === "subtask-add-form") {
+      if (e.target.id === "task-edit-form") {
+        e.preventDefault();
+        const taskId = e.target.dataset.taskId;
+        const rv = e.target.dataset.rv || null;
+        const pts = document.getElementById("edit-task-points").value;
+        const est = document.getElementById("edit-task-est").value;
+        const due = document.getElementById("edit-task-due").value;
+        const labelIds = Array.from(document.querySelectorAll(".edit-task-label-cb:checked")).map(cb => cb.value);
+        try {
+          await api.put(`/tasks/${taskId}`, {
+            title: document.getElementById("edit-task-title").value.trim(),
+            description: document.getElementById("edit-task-desc").value.trim() || null,
+            taskType: document.getElementById("edit-task-type").value,
+            priority: document.getElementById("edit-task-priority").value,
+            assigneeId: document.getElementById("edit-task-assignee").value || null,
+            storyPoints: pts !== "" ? Number(pts) : null,
+            estimateHours: est !== "" ? Number(est) : null,
+            startDate: state.openTaskDetail?.task?.startDate || null,
+            dueDate: due ? new Date(`${due}T17:00:00Z`).toISOString() : null,
+            labelIds,
+            rowVersion: rv
+          });
+          state.editingTask = false;
+          showToast("Đã cập nhật thông tin công việc.");
+          await Promise.all([refreshOpenTaskDetail(), loadCurrentViewData(), loadMyTasksCount()]);
+          render();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "dep-add-form") {
+        e.preventDefault();
+        try {
+          await api.post(`/tasks/${e.target.dataset.taskId}/dependencies`, {
+            dependsOnTaskId: document.getElementById("dep-target-select").value,
+            dependencyType: document.getElementById("dep-type-select").value
+          });
+          showToast("Đã liên kết phụ thuộc công việc.");
+          await refreshOpenTaskDetail();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "project-settings-form" && state.activeProjectId) {
+        e.preventDefault();
+        const prj = currentProject();
+        try {
+          await api.put(`/projects/${state.activeProjectId}`, {
+            name: document.getElementById("set-prj-name").value.trim(),
+            description: document.getElementById("set-prj-desc").value.trim() || null,
+            visibility: document.getElementById("set-prj-vis").value,
+            status: prj?.status || "Active",
+            defaultSprintDays: Number(document.getElementById("set-prj-days").value) || 14,
+            startDate: document.getElementById("set-prj-start").value || null,
+            endDate: document.getElementById("set-prj-end").value || null
+          });
+          showToast("Đã lưu cấu hình dự án.");
+          await loadProjects(state.activeWorkspaceId);
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "prj-add-member-form" && state.activeProjectId) {
+        e.preventDefault();
+        try {
+          await api.post(`/projects/${state.activeProjectId}/members`, {
+            userId: document.getElementById("add-prj-member-user").value,
+            role: document.getElementById("add-prj-member-role").value
+          });
+          showToast("Đã thêm thành viên vào dự án.");
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "col-add-form" && state.activeProjectId) {
+        e.preventDefault();
+        const wip = document.getElementById("new-col-wip").value;
+        try {
+          await api.post(`/projects/${state.activeProjectId}/columns`, {
+            name: document.getElementById("new-col-name").value.trim(),
+            columnCategory: document.getElementById("new-col-cat").value,
+            wipLimit: wip ? Number(wip) : null,
+            colorHex: "#635bff"
+          });
+          showToast("Đã thêm cột Kanban mới.");
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "label-add-form" && state.activeProjectId) {
+        e.preventDefault();
+        try {
+          await api.post(`/projects/${state.activeProjectId}/labels`, {
+            name: document.getElementById("new-label-name").value.trim(),
+            colorHex: document.getElementById("new-label-color").value
+          });
+          showToast("Đã tạo nhãn mới.");
+          await loadCurrentViewData();
+          render();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "subtask-add-form") {
         e.preventDefault();
         const title = document.getElementById("subtask-title-input").value.trim();
         if (!title) return;

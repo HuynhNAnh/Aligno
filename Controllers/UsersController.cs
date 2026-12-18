@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aligno.Controllers;
 
+/// <summary>Nhóm 1: Hồ sơ cá nhân, Ảnh đại diện &amp; Đổi mật khẩu (UC-04, UC-05)</summary>
 [ApiController]
 [Route("api/v1/users")]
 public class UsersController : ControllerBase
@@ -22,6 +23,7 @@ public class UsersController : ControllerBase
         _storage = storage;
     }
 
+    /// <summary>[UC-04] Lấy hồ sơ cá nhân hiện tại và danh sách Workspace đang tham gia</summary>
     [HttpGet("me")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<UserProfileDto>>> GetMe(CancellationToken ct)
@@ -30,6 +32,7 @@ public class UsersController : ControllerBase
         return Ok(ApiResponse<UserProfileDto>.Ok(result));
     }
 
+    /// <summary>[UC-04] Cập nhật họ tên, chức danh và múi giờ hiển thị</summary>
     [HttpPut("me")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<UserProfileDto>>> UpdateMe([FromBody] UpdateProfileRequest req, CancellationToken ct)
@@ -38,6 +41,7 @@ public class UsersController : ControllerBase
         return Ok(ApiResponse<UserProfileDto>.Ok(result));
     }
 
+    /// <summary>[UC-04] Tải lên ảnh đại diện (PNG/JPG/GIF/WEBP, tối đa 5MB)</summary>
     [HttpPost("me/avatar")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<object>>> UploadAvatar(IFormFile file, CancellationToken ct)
@@ -65,6 +69,7 @@ public class UsersController : ControllerBase
         return File(stream, ctType);
     }
 
+    /// <summary>[UC-05] Đổi mật khẩu hiện tại</summary>
     [HttpPut("me/password")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<object>>> ChangePassword([FromBody] ChangePasswordRequest req, CancellationToken ct)

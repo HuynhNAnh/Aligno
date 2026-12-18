@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -139,8 +140,20 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "Aligno Backend API",
         Version = "v1",
-        Description = "ASP.NET Core 10 Backend API for Aligno — Multi-Workspace Scrumban, Mandatory PM Review Gate, Time Tracking & SignalR Realtime."
+        Description = """
+            **ASP.NET Core 10 Backend API cho nền tảng quản lý dự án & công việc nhóm Aligno**
+            - **Mô hình**: Multi-Workspace · Scrumban (Backlog + Sprint + Kanban) · Mandatory PM Review Gate (`BR-04`) · Time Tracking (`BR-07`) · Realtime SignalR (`/hubs/project-board`, `/hubs/notifications`)
+            - **Tài khoản Demo (mật khẩu chung `Aligno@123`)**: `pm@aligno.vn` (PM), `member@aligno.vn` (Team Member), `owner@aligno.vn` (Workspace Owner), `viewer@aligno.vn` (Viewer), `admin@aligno.vn` (System Admin)
+            - **Cách thử nhanh**: Gọi `POST /api/v1/auth/login` → copy `data.accessToken` → dán vào mục **Authentication (Bearer)** ở góc trên.
+            """
     });
+
+    var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+    if (File.Exists(xmlPath))
+    {
+        options.IncludeXmlComments(xmlPath, includeControllerXmlComments: true);
+    }
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
@@ -185,6 +198,15 @@ if (app.Environment.IsDevelopment())
         c.SwaggerEndpoint("/swagger/v1/swagger.json", "Aligno API v1");
         c.RoutePrefix = "swagger";
     });
+    app.MapScalarApiReference(options =>
+    {
+        options
+            .WithTitle("Aligno API Explorer")
+            .WithTheme(ScalarTheme.Purple)
+            .WithOpenApiRoutePattern("/swagger/{documentName}/swagger.json")
+            .AddPreferredSecuritySchemes(["Bearer"]);
+    });
+    app.MapGet("/api-docs", () => Results.Redirect("/scalar/v1"));
 }
 
 // Serve Frontend static files from wwwroot/ with explicit UTF-8 charset for .html and .js
@@ -254,7 +276,8 @@ if (File.Exists(wwwrootIndex))
     {
         if (context.Request.Path.StartsWithSegments("/api") ||
             context.Request.Path.StartsWithSegments("/hubs") ||
-            context.Request.Path.StartsWithSegments("/swagger"))
+            context.Request.Path.StartsWithSegments("/swagger") ||
+            context.Request.Path.StartsWithSegments("/scalar"))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;

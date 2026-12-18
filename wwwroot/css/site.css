@@ -546,3 +546,4 @@ body { font-size: 16px; }
 .toast.toast-error .toast-body i { color: #fca5a5; }
 #task-detail-content .modal-header { gap: 16px; align-items: flex-start; }
 #btn-upload-att { white-space: nowrap; flex-shrink: 0; }
+select.form-select { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

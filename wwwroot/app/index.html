@@ -96,6 +96,7 @@
         <button class="nav-link" data-view="board"><i class="bi bi-kanban"></i><span>Bảng công việc</span></button>
         <button class="nav-link" data-view="backlog"><i class="bi bi-list-task"></i><span>Công việc tồn</span></button>
         <button class="nav-link" data-view="reports"><i class="bi bi-bar-chart-line"></i><span>Báo cáo</span></button>
+        <button class="nav-link" data-view="settings"><i class="bi bi-gear"></i><span>Cài đặt dự án</span></button>
         <button class="nav-link d-none" id="nav-admin" data-view="admin"><i class="bi bi-shield-lock"></i><span>Quản trị hệ thống</span></button>
       </nav>
 
@@ -112,7 +113,10 @@
             <span class="realtime-dot" id="realtime-status" title="Trạng thái Realtime SignalR"><i class="bi bi-broadcast"></i> Live</span>
           </div>
           <p class="mb-2" id="role-hint-text">Bạn đang kết nối trực tiếp với Backend ASP.NET Core 10 &amp; SignalR.</p>
-          <a class="btn btn-sm upgrade-button w-100" href="/swagger" target="_blank" rel="noopener">Mở Swagger API <i class="bi bi-arrow-up-right"></i></a>
+          <div class="d-flex gap-1">
+            <a class="btn btn-sm upgrade-button flex-fill" href="/scalar/v1" target="_blank" rel="noopener" title="Giao diện API hiện đại Scalar">API UI <i class="bi bi-arrow-up-right"></i></a>
+            <a class="btn btn-sm upgrade-button" href="/swagger" target="_blank" rel="noopener" title="Swagger OpenAPI cổ điển">Swagger</a>
+          </div>
         </div>
 
         <div class="profile-row">
