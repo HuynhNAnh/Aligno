@@ -1,0 +1,6 @@
+@Aligno_HostAddress = http://localhost:5039
+
+GET {{Aligno_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
