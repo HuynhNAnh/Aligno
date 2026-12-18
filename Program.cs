@@ -1,25 +1,250 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Aligno.Application.Common;
+using Aligno.Application.Interfaces;
+using Aligno.Application.Validators;
+using Aligno.Infrastructure.BackgroundJobs;
+using Aligno.Infrastructure.Email;
+using Aligno.Infrastructure.Export;
+using Aligno.Infrastructure.Persistence;
+using Aligno.Infrastructure.Realtime;
+using Aligno.Infrastructure.Security;
+using Aligno.Infrastructure.Services;
+using Aligno.Infrastructure.Storage;
+using Aligno.Middlewares;
+using FluentValidation;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+// 1. Database (SQL Server LocalDB / EF Core 10)
+builder.Services.AddDbContext<AlignoDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-builder.Services.AddControllers();
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+// 2. Core & Caching
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpContextAccessor();
+
+// 3. Controllers + FluentValidation + Enum JSON Serialization
+builder.Services.AddValidatorsFromAssemblyContaining<RegisterRequestValidator>();
+builder.Services.AddScoped<ValidationActionFilter>();
+
+builder.Services.AddControllers(options =>
+{
+    options.Filters.AddService<ValidationActionFilter>();
+}).AddJsonOptions(options =>
+{
+    options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: true));
+});
+
+// 4. SignalR Realtime Hubs
+builder.Services.AddSignalR()
+    .AddJsonProtocol(options =>
+    {
+        options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+        options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: true));
+    });
+
+// 5. CORS (Supports separate SPA dev server with WebSocket Credentials + Same-Origin wwwroot)
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+                     ?? ["http://localhost:3000", "http://localhost:5173", "http://localhost:4200"];
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AlignoCors", policy =>
+    {
+        policy.WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials();
+    });
+});
+
+// 6. JWT Bearer Authentication (HTTP Header + SignalR ?access_token= query string)
+var jwtSection = builder.Configuration.GetSection("Jwt");
+var signingKey = jwtSection["SigningKey"] ?? throw new InvalidOperationException("Jwt:SigningKey is required.");
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtSection["Issuer"] ?? "Aligno.Api",
+            ValidAudience = jwtSection["Audience"] ?? "Aligno.Client",
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+// 7. Infrastructure & Domain Services DI
+builder.Services.AddSingleton<PresenceTracker>();
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<IPermissionService, PermissionService>();
+builder.Services.AddScoped<IRealtimeNotifier, SignalRNotifier>();
+builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
+builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<IReportExportService, ReportExportService>();
+builder.Services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
+
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<WorkspaceService>();
+builder.Services.AddScoped<InvitationService>();
+builder.Services.AddScoped<ProjectService>();
+builder.Services.AddScoped<SprintService>();
+builder.Services.AddScoped<TaskService>();
+builder.Services.AddScoped<TimeTrackingService>();
+builder.Services.AddScoped<CollaborationService>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<ReportService>();
+builder.Services.AddScoped<AdminService>();
+
+// 8. Background Workers
+builder.Services.AddHostedService<DeadlineReminderWorker>();
+builder.Services.AddHostedService<SprintDailySnapshotWorker>();
+builder.Services.AddHostedService<AbandonedTimerGuardWorker>();
+builder.Services.AddHostedService<TokenCleanupWorker>();
+
+// 9. Swagger / OpenAPI
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Aligno Backend API",
+        Version = "v1",
+        Description = "ASP.NET Core 10 Backend API for Aligno — Multi-Workspace Scrumban, Mandatory PM Review Gate, Time Tracking & SignalR Realtime."
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Nhập JWT Access Token (không cần gõ chữ 'Bearer ')."
+    });
+
+    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+    });
+});
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// Auto-Migrate & Seed Demo Data on Startup
+if (app.Configuration.GetValue("Database:AutoMigrate", true))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AlignoDbContext>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    await db.Database.MigrateAsync();
+
+    if (app.Configuration.GetValue("Database:SeedDemoData", true))
+    {
+        await DbSeeder.SeedAsync(db, logger);
+    }
+}
+
+// Middleware Pipeline (exact design order)
+app.UseMiddleware<GlobalExceptionMiddleware>();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Aligno API v1");
+        c.RoutePrefix = "swagger";
+    });
 }
 
-app.UseHttpsRedirection();
+// Optional Static Files support if Frontend bundle is placed into wwwroot/
+var wwwrootIndex = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "index.html");
+if (Directory.Exists(Path.Combine(app.Environment.ContentRootPath, "wwwroot")))
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
 
+app.UseRouting();
+app.UseCors("AlignoCors");
+app.UseAuthentication();
+app.UseMiddleware<ActiveUserCheckMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<ProjectBoardHub>("/hubs/project-board");
+app.MapHub<NotificationHub>("/hubs/notifications");
+
+// Health / Info endpoint
+app.MapGet("/api/v1/health", () => Results.Ok(ApiResponse<object>.Ok(new
+{
+    service = "Aligno Backend API",
+    version = "1.0.0",
+    framework = ".NET 10",
+    utcTime = DateTime.UtcNow
+})));
+
+// Ensure unmatched /api/* routes return JSON 404 ProblemDetails (never swallowed by SPA fallback)
+app.Map("/api/{**catchAll}", async context =>
+{
+    context.Response.StatusCode = StatusCodes.Status404NotFound;
+    context.Response.ContentType = "application/problem+json; charset=utf-8";
+    await context.Response.WriteAsJsonAsync(new
+    {
+        type = "https://aligno.app/errors/err-not-found",
+        title = "Endpoint not found",
+        status = 404,
+        errorCode = ErrorCodes.NotFound,
+        detail = $"Không tìm thấy endpoint '{context.Request.Path}'.",
+        traceId = context.TraceIdentifier
+    });
+});
+
+// Conditional SPA Fallback only when wwwroot/index.html is actually present
+if (File.Exists(wwwrootIndex))
+{
+    app.MapFallback(async context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api") ||
+            context.Request.Path.StartsWithSegments("/hubs") ||
+            context.Request.Path.StartsWithSegments("/swagger"))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(wwwrootIndex);
+    });
+}
 
 app.Run();

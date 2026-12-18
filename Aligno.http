@@ -1,6 +1,23 @@
 @Aligno_HostAddress = http://localhost:5039
 
-GET {{Aligno_HostAddress}}/weatherforecast/
-Accept: application/json
+### Login as Project Manager
+POST {{Aligno_HostAddress}}/api/v1/auth/login
+Content-Type: application/json
 
-###
+{
+  "email": "pm@aligno.vn",
+  "password": "Aligno@123"
+}
+
+### Login as Team Member
+POST {{Aligno_HostAddress}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "member@aligno.vn",
+  "password": "Aligno@123"
+}
+
+### Get Current User Profile (set @token after login)
+# GET {{Aligno_HostAddress}}/api/v1/users/me
+# Authorization: Bearer {{token}}
