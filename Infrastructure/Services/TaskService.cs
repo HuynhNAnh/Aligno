@@ -10,6 +10,7 @@ using Aligno.Domain.Enums;
 using Aligno.Domain.Exceptions;
 using Aligno.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Aligno.Infrastructure.Services;
 
@@ -203,10 +204,18 @@ public class TaskService
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
         // Atomic TaskSequence increment to guarantee unique TaskCode under concurrency (PostgreSQL RETURNING)
-        var seqList = await _db.Database
-            .SqlQuery<int>($"""UPDATE "Projects" SET "TaskSequence" = "TaskSequence" + 1 WHERE "Id" = {projectId} RETURNING "TaskSequence" AS "Value" """)
-            .ToListAsync(ct);
-        var nextSeq = seqList.First();
+        int nextSeq;
+        await using (var cmd = _db.Database.GetDbConnection().CreateCommand())
+        {
+            cmd.Transaction = tx.GetDbTransaction();
+            cmd.CommandText = """UPDATE "Projects" SET "TaskSequence" = "TaskSequence" + 1 WHERE "Id" = @projectId RETURNING "TaskSequence";""";
+            var param = cmd.CreateParameter();
+            param.ParameterName = "@projectId";
+            param.Value = projectId;
+            cmd.Parameters.Add(param);
+            var scalar = await cmd.ExecuteScalarAsync(ct);
+            nextSeq = Convert.ToInt32(scalar);
+        }
         var taskCode = $"{access.Project.ProjectKey}-{nextSeq}";
 
         var maxRank = await _db.Tasks

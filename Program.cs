@@ -312,15 +312,36 @@ static string BuildPostgresConnectionString(string raw)
     if (trimmed.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
         trimmed.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
     {
-        var uri = new Uri(trimmed);
-        var userInfo = uri.UserInfo.Split(':', 2);
+        // Parse from the LAST '@' so unencoded '@', '#', '!' characters in DB passwords still work cleanly
+        var schemeEnd = trimmed.IndexOf("://", StringComparison.Ordinal) + 3;
+        var rest = trimmed[schemeEnd..];
+        var atIdx = rest.LastIndexOf('@');
+        if (atIdx < 0)
+            throw new InvalidOperationException("Chuỗi kết nối PostgreSQL URI không hợp lệ (thiếu '@').");
+
+        var userPart = rest[..atIdx];
+        var hostAndPath = rest[(atIdx + 1)..];
+        var colonUserIdx = userPart.IndexOf(':');
+        var username = colonUserIdx >= 0 ? userPart[..colonUserIdx] : userPart;
+        var password = colonUserIdx >= 0 ? userPart[(colonUserIdx + 1)..] : string.Empty;
+
+        var slashIdx = hostAndPath.IndexOf('/');
+        var hostPort = slashIdx >= 0 ? hostAndPath[..slashIdx] : hostAndPath;
+        var dbAndQuery = slashIdx >= 0 ? hostAndPath[(slashIdx + 1)..] : "postgres";
+        var qIdx = dbAndQuery.IndexOf('?');
+        var database = qIdx >= 0 ? dbAndQuery[..qIdx] : dbAndQuery;
+
+        var portColonIdx = hostPort.LastIndexOf(':');
+        var host = portColonIdx >= 0 ? hostPort[..portColonIdx] : hostPort;
+        var port = portColonIdx >= 0 && int.TryParse(hostPort[(portColonIdx + 1)..], out var parsedPort) ? parsedPort : 5432;
+
         csb = new NpgsqlConnectionStringBuilder
         {
-            Host = uri.Host,
-            Port = uri.IsDefaultPort ? 5432 : uri.Port,
-            Database = uri.AbsolutePath.TrimStart('/'),
-            Username = Uri.UnescapeDataString(userInfo[0]),
-            Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
+            Host = host,
+            Port = port,
+            Database = string.IsNullOrWhiteSpace(database) ? "postgres" : database,
+            Username = Uri.UnescapeDataString(username),
+            Password = Uri.UnescapeDataString(password),
             SslMode = SslMode.Require,
             Pooling = true
         };
