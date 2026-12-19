@@ -160,13 +160,121 @@
   }
 
   // --- Auth Screen & Session ---
-  function showAuthScreen(message = null) {
+  function setAuthView(view = "login", opts = {}) {
+    const isRecovery = view === "forgot" || view === "reset";
+    const authHeader = document.querySelector(".auth-header");
+    const subtitle = document.getElementById("auth-subtitle");
+    const tabs = document.getElementById("auth-tabs");
+    const loginForm = document.getElementById("login-form");
+    const registerForm = document.getElementById("register-form");
+    const forgotSection = document.getElementById("forgot-section");
+    const forgotForm = document.getElementById("forgot-form");
+    const resetForm = document.getElementById("reset-form");
+    const verifyBanner = document.getElementById("auth-verify-banner");
+    const loginError = document.getElementById("login-error");
+
+    authHeader?.classList.toggle("is-recovery", isRecovery);
+    subtitle?.classList.toggle("d-none", isRecovery);
+    tabs?.classList.toggle("d-none", isRecovery);
+
+    if (!isRecovery) {
+      document.querySelectorAll("[data-auth-tab]").forEach(b => {
+        b.classList.toggle("active", b.dataset.authTab === view);
+      });
+    }
+
+    loginForm.classList.toggle("d-none", view !== "login");
+    registerForm.classList.toggle("d-none", view !== "register");
+    forgotSection.classList.toggle("d-none", !isRecovery);
+    forgotForm.classList.toggle("d-none", view !== "forgot");
+    resetForm.classList.toggle("d-none", view !== "reset");
+
+    if (isRecovery) {
+      verifyBanner?.classList.add("d-none");
+      loginError?.classList.add("d-none");
+
+      const iconEl = document.getElementById("forgot-step-icon");
+      const titleEl = document.getElementById("forgot-step-title");
+      const descEl = document.getElementById("forgot-step-desc");
+
+      if (view === "forgot") {
+        if (iconEl) iconEl.className = "bi bi-key";
+        if (titleEl) titleEl.textContent = "Quên mật khẩu?";
+        if (descEl) descEl.textContent = "Nhập email đã đăng ký, chúng tôi sẽ gửi mã đặt lại mật khẩu cho bạn.";
+
+        const forgotEmailEl = document.getElementById("forgot-email");
+        const fallbackEmail = opts.email || document.getElementById("login-email")?.value.trim() || "";
+        if (forgotEmailEl && (!forgotEmailEl.value.trim() || opts.email)) {
+          forgotEmailEl.value = fallbackEmail;
+        }
+        if (!opts.keepFeedback) {
+          document.getElementById("forgot-feedback")?.classList.add("d-none");
+        }
+        if (!document.getElementById("auth-screen").classList.contains("d-none")) {
+          forgotEmailEl?.focus();
+        }
+      } else {
+        if (iconEl) iconEl.className = "bi bi-shield-lock";
+        if (titleEl) titleEl.textContent = "Đặt lại mật khẩu mới";
+        if (descEl) descEl.textContent = "Nhập mã đặt lại đã nhận từ email và thiết lập mật khẩu mới cho tài khoản của bạn.";
+
+        const tokenEl = document.getElementById("reset-token");
+        const newPwdEl = document.getElementById("reset-new-password");
+        const confirmPwdEl = document.getElementById("reset-confirm-password");
+        const resetFb = document.getElementById("reset-feedback");
+
+        if (opts.token !== undefined && tokenEl) {
+          tokenEl.value = opts.token;
+        }
+        if (newPwdEl) newPwdEl.value = "";
+        if (confirmPwdEl) confirmPwdEl.value = "";
+
+        if (resetFb) {
+          if (opts.infoHtml) {
+            resetFb.className = "alert alert-info py-2 px-3 small";
+            resetFb.innerHTML = opts.infoHtml;
+            resetFb.classList.remove("d-none");
+          } else {
+            resetFb.classList.add("d-none");
+          }
+        }
+
+        if (!document.getElementById("auth-screen").classList.contains("d-none")) {
+          (tokenEl?.value.trim() ? newPwdEl : tokenEl)?.focus();
+        }
+      }
+      return;
+    }
+
+    if (view === "login") {
+      if (opts.email) {
+        document.getElementById("login-email").value = opts.email;
+      }
+      if (opts.clearPassword) {
+        document.getElementById("login-password").value = "";
+      }
+      if (verifyBanner) {
+        if (opts.successMessage) {
+          verifyBanner.textContent = opts.successMessage;
+          verifyBanner.classList.remove("d-none");
+        } else if (opts.clearSuccessBanner) {
+          verifyBanner.classList.add("d-none");
+        }
+      }
+      if (opts.focusPassword && !document.getElementById("auth-screen").classList.contains("d-none")) {
+        document.getElementById("login-password")?.focus();
+      }
+    }
+  }
+
+  function showAuthScreen(message = null, initialView = "login", viewOpts = {}) {
     rt.stop();
     stopTimerTick();
     document.getElementById("app-shell").classList.add("d-none");
     document.getElementById("auth-screen").classList.remove("d-none");
+    setAuthView(initialView, { clearSuccessBanner: !viewOpts.successMessage, ...viewOpts });
     const errEl = document.getElementById("login-error");
-    if (message) {
+    if (message && initialView === "login") {
       errEl.textContent = message;
       errEl.classList.remove("d-none");
     } else {
@@ -1917,15 +2025,16 @@
     window.addEventListener("aligno:auth-expired", () => showAuthScreen("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."));
     window.addEventListener("aligno:force-logout", e => showAuthScreen(e.detail?.reason || "Tài khoản đã bị khóa."));
 
-    // Auth tabs (Login / Register / Forgot Password)
+    // Auth tabs (Login / Register) & Forgot Password flow
     document.querySelectorAll("[data-auth-tab]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const tab = btn.dataset.authTab;
-        document.querySelectorAll("[data-auth-tab]").forEach(b => b.classList.toggle("active", b === btn));
-        document.getElementById("login-form").classList.toggle("d-none", tab !== "login");
-        document.getElementById("register-form").classList.toggle("d-none", tab !== "register");
-        document.getElementById("forgot-form").classList.toggle("d-none", tab !== "forgot");
-      });
+      btn.addEventListener("click", () => setAuthView(btn.dataset.authTab));
+    });
+    document.getElementById("btn-open-forgot")?.addEventListener("click", () => setAuthView("forgot"));
+    document.getElementById("btn-have-reset-code")?.addEventListener("click", () => setAuthView("reset"));
+    document.getElementById("btn-resend-reset-code")?.addEventListener("click", () => setAuthView("forgot"));
+    document.getElementById("btn-back-to-login")?.addEventListener("click", () => {
+      const forgotEmail = document.getElementById("forgot-email")?.value.trim() || "";
+      setAuthView("login", { email: forgotEmail || undefined });
     });
 
     // Login form
@@ -1972,39 +2081,77 @@
       }
     });
 
-    // Forgot & Reset Password (UC-03)
+    // Forgot & Reset Password (UC-03 — Step 1: Request Code, Step 2: Set New Password)
     document.getElementById("forgot-form").addEventListener("submit", async e => {
       e.preventDefault();
       const fb = document.getElementById("forgot-feedback");
+      const submitBtn = document.getElementById("btn-send-reset");
       fb.classList.add("d-none");
+      if (submitBtn) submitBtn.disabled = true;
       try {
-        const res = await api.post("/auth/forgot-password", { email: document.getElementById("forgot-email").value.trim() }, { auth: false });
-        fb.className = "alert alert-info py-2 px-3 small";
-        fb.innerHTML = esc(res.data.message) + (res.data.debugResetToken ? ` <div class="mt-1">Mã Dev: <code>${esc(res.data.debugResetToken)}</code></div>` : "");
-        if (res.data.debugResetToken) {
-          document.getElementById("reset-token").value = res.data.debugResetToken;
-        }
-        fb.classList.remove("d-none");
+        const email = document.getElementById("forgot-email").value.trim();
+        const res = await api.post("/auth/forgot-password", { email }, { auth: false });
+        const devNote = res.data.debugResetToken
+          ? `<div class="mt-1">Chế độ Dev (chưa cấu hình SMTP) — mã đã được điền sẵn: <code>${esc(res.data.debugResetToken)}</code></div>`
+          : "";
+        setAuthView("reset", {
+          token: res.data.debugResetToken || "",
+          infoHtml: esc(res.data.message) + devNote
+        });
       } catch (err) {
         fb.className = "alert alert-danger py-2 px-3 small";
         fb.textContent = err.message;
         fb.classList.remove("d-none");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
-    document.getElementById("btn-do-reset-password").addEventListener("click", async () => {
-      const fb = document.getElementById("forgot-feedback");
-      try {
-        await api.post("/auth/reset-password", {
-          token: document.getElementById("reset-token").value.trim(),
-          newPassword: document.getElementById("reset-new-password").value
-        }, { auth: false });
-        fb.className = "alert alert-success py-2 px-3 small";
-        fb.textContent = "Đặt lại mật khẩu thành công! Bạn có thể quay lại tab Đăng nhập.";
+
+    document.getElementById("reset-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const fb = document.getElementById("reset-feedback");
+      const submitBtn = document.getElementById("btn-do-reset-password");
+      const token = document.getElementById("reset-token").value.trim();
+      const newPassword = document.getElementById("reset-new-password").value;
+      const confirmPassword = document.getElementById("reset-confirm-password").value;
+
+      if (!token) {
+        fb.className = "alert alert-danger py-2 px-3 small";
+        fb.textContent = "Vui lòng nhập mã đặt lại mật khẩu.";
         fb.classList.remove("d-none");
+        return;
+      }
+      if (newPassword.length < 6) {
+        fb.className = "alert alert-danger py-2 px-3 small";
+        fb.textContent = "Mật khẩu mới phải có ít nhất 6 ký tự.";
+        fb.classList.remove("d-none");
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        fb.className = "alert alert-danger py-2 px-3 small";
+        fb.textContent = "Mật khẩu xác nhận không khớp.";
+        fb.classList.remove("d-none");
+        return;
+      }
+
+      fb.classList.add("d-none");
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        await api.post("/auth/reset-password", { token, newPassword }, { auth: false });
+        const email = document.getElementById("forgot-email").value.trim();
+        document.getElementById("reset-form").reset();
+        setAuthView("login", {
+          email: email || undefined,
+          clearPassword: true,
+          successMessage: "Đặt lại mật khẩu thành công! Hãy đăng nhập bằng mật khẩu mới.",
+          focusPassword: true
+        });
       } catch (err) {
         fb.className = "alert alert-danger py-2 px-3 small";
         fb.textContent = err.message;
         fb.classList.remove("d-none");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 
@@ -2190,11 +2337,11 @@
         try {
           await api.post("/auth/verify-email", { token: devVerifyBtn.dataset.token }, { auth: false });
           const verifiedEmail = devVerifyBtn.dataset.email || "";
-          document.querySelector('[data-auth-tab="login"]')?.click();
-          if (verifiedEmail) document.getElementById("login-email").value = verifiedEmail;
-          const banner = document.getElementById("auth-verify-banner");
-          banner.textContent = "Đã xác thực Email thành công! Hãy đăng nhập để bắt đầu.";
-          banner.classList.remove("d-none");
+          setAuthView("login", {
+            email: verifiedEmail || undefined,
+            successMessage: "Đã xác thực Email thành công! Hãy đăng nhập để bắt đầu.",
+            focusPassword: true
+          });
         } catch (err) { handleError(err); }
         return;
       }
@@ -3008,18 +3155,26 @@
   async function initApp() {
     const params = new URLSearchParams(window.location.search);
     const verifyToken = params.get("verify");
+    const resetToken = params.get("reset") || params.get("resetToken");
     const inviteToken = params.get("invite") || sessionStorage.getItem("aligno_pending_invite");
 
+    if (resetToken) {
+      window.history.replaceState({}, "", "/app/");
+      showAuthScreen(null, "reset", {
+        token: resetToken,
+        infoHtml: "Đã nhận mã đặt lại mật khẩu từ liên kết email. Hãy nhập mật khẩu mới của bạn."
+      });
+      return;
+    }
+
+    let initVerifyMessage = null;
+    let initLoginError = null;
     if (verifyToken) {
       try {
         await api.post("/auth/verify-email", { token: verifyToken }, { auth: false });
-        const banner = document.getElementById("auth-verify-banner");
-        banner.textContent = "Đã xác thực Email thành công! Hãy đăng nhập để tiếp tục.";
-        banner.classList.remove("d-none");
+        initVerifyMessage = "Đã xác thực Email thành công! Hãy đăng nhập để tiếp tục.";
       } catch (err) {
-        const errEl = document.getElementById("login-error");
-        errEl.textContent = err.message;
-        errEl.classList.remove("d-none");
+        initLoginError = err.message;
       }
       window.history.replaceState({}, "", "/app/");
     }
@@ -3055,7 +3210,7 @@
         }
       }
     } else {
-      showAuthScreen();
+      showAuthScreen(initLoginError, "login", initVerifyMessage ? { successMessage: initVerifyMessage } : {});
     }
   }
 

@@ -31,6 +31,10 @@
     if (refreshPromise) return refreshPromise;
     const current = getTokens();
     if (!current?.refreshToken) return false;
+    if (current.refreshTokenExpiresAt && Date.parse(current.refreshTokenExpiresAt) <= Date.now()) {
+      clearSession();
+      return false;
+    }
 
     refreshPromise = (async () => {
       try {

@@ -141,11 +141,11 @@ public class AuthService
 
         await _db.SaveChangesAsync(ct);
 
-        var baseUrl = _config["Email:FrontendBaseUrl"] ?? "http://localhost:5173";
+        var baseUrl = _config["Email:FrontendBaseUrl"] ?? "http://localhost:5039";
         await _email.SendAsync(
             user.Email,
             "[Aligno] Gửi lại liên kết xác thực Email",
-            $"<p>Liên kết kích hoạt mới: <a href='{baseUrl}/verify-email?token={rawToken}'>Xác thực Email</a> (Token: <code>{rawToken}</code>)</p>",
+            $"<p>Liên kết kích hoạt mới: <a href='{baseUrl}/app/?verify={rawToken}'>Xác thực Email</a> (Token: <code>{rawToken}</code>)</p>",
             ct);
 
         return _env.IsDevelopment() ? rawToken : null;
@@ -281,11 +281,11 @@ public class AuthService
             });
             await _db.SaveChangesAsync(ct);
 
-            var baseUrl = _config["Email:FrontendBaseUrl"] ?? "http://localhost:5173";
+            var baseUrl = _config["Email:FrontendBaseUrl"] ?? "http://localhost:5039";
             await _email.SendAsync(
                 user.Email,
                 "[Aligno] Đặt lại mật khẩu",
-                $"<p>Liên kết đặt lại mật khẩu (hiệu lực 2 giờ): <a href='{baseUrl}/reset-password?token={rawToken}'>Đặt lại mật khẩu</a> (Token: <code>{rawToken}</code>)</p>",
+                $"<p>Liên kết đặt lại mật khẩu (hiệu lực 2 giờ): <a href='{baseUrl}/app/?reset={rawToken}'>Đặt lại mật khẩu</a> (Token: <code>{rawToken}</code>)</p>",
                 ct);
 
             if (_env.IsDevelopment()) debugToken = rawToken;
