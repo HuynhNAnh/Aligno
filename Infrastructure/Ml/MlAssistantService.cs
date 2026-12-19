@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Aligno.Application.DTOs.Ml;
+using Aligno.Application.DTOs.Tasks;
 using Aligno.Application.Interfaces;
 using Aligno.Domain.Enums;
 using Aligno.Domain.Exceptions;
@@ -23,6 +26,7 @@ public partial class MlAssistantService
     private readonly IPermissionService _permissions;
     private readonly MlModelRegistry _registry;
     private readonly MlPredictionService _mlService;
+    private readonly TaskService _taskService;
     private readonly ReportService _reportService;
     private readonly AdminService _adminService;
 
@@ -31,6 +35,7 @@ public partial class MlAssistantService
         IPermissionService permissions,
         MlModelRegistry registry,
         MlPredictionService mlService,
+        TaskService taskService,
         ReportService reportService,
         AdminService adminService)
     {
@@ -38,6 +43,7 @@ public partial class MlAssistantService
         _permissions = permissions;
         _registry = registry;
         _mlService = mlService;
+        _taskService = taskService;
         _reportService = reportService;
         _adminService = adminService;
     }
@@ -73,11 +79,11 @@ public partial class MlAssistantService
         var prompts = hasProject
             ? new List<string>
             {
+                "Tạo công việc sửa lỗi đăng nhập 500 với nội dung kiểm tra token hết hạn, hạn ngày mai",
                 "Công việc nào đang có nguy cơ trễ hạn cao nhất?",
                 "Có công việc nào đang chờ PM duyệt không?",
                 "Hôm nay tôi còn mấy việc chưa xong?",
-                "Ai phù hợp nhất để làm API thanh toán PostgreSQL?",
-                "Ước lượng task: Khẩn cấp sửa lỗi crash 500 đăng nhập"
+                "Ai phù hợp nhất để làm API thanh toán PostgreSQL?"
             }
             : new List<string>
             {
@@ -89,7 +95,7 @@ public partial class MlAssistantService
             _registry.IsEnabled,
             _registry.IsReady,
             "User",
-            $"Xin chào {user.FullName}! Tôi là Trợ lý Dự án Aligno chạy bằng ML.NET nội bộ. Hỏi tôi về rủi ro trễ hạn, gợi ý người làm, ước lượng giờ hoặc tiến độ công việc nhé.",
+            $"Xin chào {user.FullName}! Tôi là Trợ lý Dự án Aligno chạy bằng ML.NET nội bộ. Bạn có thể nhờ tôi tự động tạo công việc (tự gán người làm, độ ưu tiên, hạn chót), phân tích rủi ro hoặc tra cứu tiến độ nhé.",
             prompts);
     }
 
@@ -121,14 +127,20 @@ public partial class MlAssistantService
         // 1. Predict intent with Model #6 (AssistantIntentClassifier)
         var (predictedIntent, confidence) = _registry.PredictAssistantIntent(message);
 
-        // 2. Entity extraction: detect explicit TaskCode like TKGD-2 or ALG-12
+        // 2. Entity extraction & explicit command guards
         var taskCodeMatch = TaskCodeRegex().Match(message);
         var detectedTaskCode = taskCodeMatch.Success ? taskCodeMatch.Groups[1].Value.ToUpperInvariant() : null;
+        var isExplicitCreateCommand = CreateTaskCommandRegex().IsMatch(message);
 
         var effectiveIntent = predictedIntent;
         var effectiveConf = confidence;
 
-        if (!string.IsNullOrEmpty(detectedTaskCode) && !isSysAdmin)
+        if (isExplicitCreateCommand)
+        {
+            effectiveIntent = "CreateTaskAutonomous";
+            effectiveConf = Math.Max(confidence, 0.94f);
+        }
+        else if (!string.IsNullOrEmpty(detectedTaskCode) && !isSysAdmin)
         {
             effectiveIntent = "TaskLookup";
             effectiveConf = Math.Max(confidence, 0.92f);
@@ -146,6 +158,11 @@ public partial class MlAssistantService
             {
                 "AdminSystemSummary" => await HandleAdminSummaryAsync(userId, effectiveIntent, effectiveConf, sw, ct),
                 "EstimateAndClassifyTask" => await HandleAdminPlaygroundEstimateAsync(userId, message, effectiveIntent, effectiveConf, sw, ct),
+                "CreateTaskAutonomous" => BuildResponse(
+                    "Tài khoản System Admin chuyên trách quản trị toàn hệ thống (không tạo công việc trong dự án). Bạn có thể dùng lệnh 'Ước lượng task: ...' để kiểm thử phân loại ML ngay tại đây.",
+                    effectiveIntent, effectiveConf, sw, [],
+                    [new("Mở tab Mô hình ML", "admin-tab", new Dictionary<string, string> { ["tab"] = "ml" })],
+                    ["Thống kê toàn hệ thống & trạng thái 6 mô hình ML?", "Ước lượng task: Khẩn cấp sửa lỗi bảo mật JWT production"]),
                 "HelpAndCapabilities" => BuildHelpResponse(isSysAdmin: true, effectiveIntent, effectiveConf, sw),
                 _ => BuildOutOfScopeResponse(isSysAdmin: true, effectiveIntent, effectiveConf, sw)
             };
@@ -157,6 +174,7 @@ public partial class MlAssistantService
                 "AdminSystemSummary" => BuildAdminForbiddenResponse(effectiveConf, sw),
                 "HelpAndCapabilities" => BuildHelpResponse(isSysAdmin: false, effectiveIntent, effectiveConf, sw),
                 "OutOfScope" => BuildOutOfScopeResponse(isSysAdmin: false, effectiveIntent, effectiveConf, sw),
+                "CreateTaskAutonomous" => await HandleCreateTaskAutonomousAsync(userId, req.ProjectId, message, effectiveIntent, effectiveConf, sw, ct),
                 "MyTasksStatus" => await HandleMyTasksAsync(userId, req.WorkspaceId, effectiveIntent, effectiveConf, sw, ct),
                 "TaskLookup" => await HandleTaskLookupAsync(userId, req.WorkspaceId, req.ProjectId, detectedTaskCode, effectiveIntent, effectiveConf, sw, ct),
                 "ProjectRisks" => await HandleProjectRisksAsync(userId, req.ProjectId, effectiveIntent, effectiveConf, sw, ct),
@@ -170,6 +188,414 @@ public partial class MlAssistantService
         }
 
         return response;
+    }
+
+    // ==================== Autonomous Action Handler: Create Task ====================
+
+    private sealed record ParsedTaskCommand(
+        string Title,
+        string? Description,
+        TaskPriority? ExplicitPriority,
+        TaskType? ExplicitType,
+        decimal? ExplicitHours,
+        DateTime? ExplicitDueDateUtc,
+        string? ExplicitAssigneeQuery);
+
+    private async Task<AssistantChatResponseDto> HandleCreateTaskAutonomousAsync(
+        Guid userId,
+        Guid? projectId,
+        string rawMessage,
+        string intent,
+        float conf,
+        Stopwatch sw,
+        CancellationToken ct)
+    {
+        if (!projectId.HasValue)
+            return BuildNeedProjectResponse(intent, conf, sw);
+
+        // Verify write permission upfront (blocks Viewer & Archived projects cleanly)
+        await _permissions.EnsureProjectRoleAsync(userId, projectId.Value, ProjectRole.TeamMember, requireWrite: true, ct);
+
+        var parsed = ParseTaskCreationCommand(rawMessage);
+        if (string.IsNullOrWhiteSpace(parsed.Title) || parsed.Title.Length < 3)
+        {
+            return BuildResponse(
+                "Hãy mô tả rõ hơn tên hoặc nội dung công việc bạn muốn tạo nhé. Ví dụ: \"Tạo công việc sửa lỗi đăng nhập 500 với nội dung kiểm tra lại refresh token, giao cho Lanh1, hạn ngày mai\".",
+                intent, conf, sw, [], [],
+                [
+                    "Tạo công việc sửa lỗi đăng nhập 500 với nội dung kiểm tra token, hạn ngày mai",
+                    "Tạo task xây dựng báo cáo thống kê doanh thu ưu tiên cao hạn 3 ngày nữa"
+                ]);
+        }
+
+        // 1. Run ML.NET UC-49 (Type, Priority, Hours, StoryPoints)
+        var sug = await _mlService.SuggestTaskAttributesAsync(
+            userId, projectId.Value,
+            new TaskSuggestionRequest(parsed.Title, parsed.Description, 0),
+            ct);
+
+        var finalType = parsed.ExplicitType ?? sug.SuggestedTaskType;
+        var finalPriority = parsed.ExplicitPriority ?? sug.SuggestedPriority;
+        var finalHours = parsed.ExplicitHours ?? sug.PredictedEstimateHours;
+        var finalStoryPoints = sug.SuggestedStoryPoints;
+
+        // 2. Resolve DueDate (Explicit Vietnamese/ISO date OR smart ML deadline from predicted hours & priority)
+        DateTime finalDueUtc;
+        string dueSourceNote;
+        if (parsed.ExplicitDueDateUtc.HasValue)
+        {
+            finalDueUtc = parsed.ExplicitDueDateUtc.Value;
+            dueSourceNote = "theo yêu cầu";
+        }
+        else
+        {
+            var suggestedDays = ComputeSmartDeadlineDays(finalHours, finalPriority);
+            finalDueUtc = AddWorkingDaysUtcNoon(suggestedDays);
+            dueSourceNote = $"ML đề xuất (+{suggestedDays} ngày làm việc)";
+        }
+
+        // 3. Resolve Assignee (Explicit name match against eligible ProjectMembers OR ML.NET UC-50 #1 candidate)
+        Guid? finalAssigneeId = null;
+        string assigneeDisplay = "Chưa phân công";
+        string assigneeSourceNote = "";
+
+        var eligibleMembers = await _db.ProjectMembers.AsNoTracking()
+            .Where(pm => pm.ProjectId == projectId.Value && pm.Role != ProjectRole.Viewer && pm.User.Status == UserStatus.Active)
+            .Select(pm => new { pm.UserId, pm.User.FullName, pm.User.Email, pm.Role })
+            .ToListAsync(ct);
+
+        if (!string.IsNullOrWhiteSpace(parsed.ExplicitAssigneeQuery))
+        {
+            var qNorm = RemoveDiacritics(parsed.ExplicitAssigneeQuery).ToLowerInvariant();
+            var matched = eligibleMembers.FirstOrDefault(m =>
+                RemoveDiacritics(m.FullName).ToLowerInvariant().Contains(qNorm, StringComparison.Ordinal) ||
+                m.Email.ToLowerInvariant().StartsWith(qNorm, StringComparison.Ordinal) ||
+                RemoveDiacritics(m.FullName).ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    .Any(part => part.Equals(qNorm, StringComparison.Ordinal)));
+
+            if (matched is not null)
+            {
+                finalAssigneeId = matched.UserId;
+                assigneeDisplay = matched.FullName;
+                assigneeSourceNote = "theo chỉ định";
+            }
+        }
+
+        if (!finalAssigneeId.HasValue)
+        {
+            var rec = await _mlService.RecommendAssigneesAsync(
+                userId, projectId.Value,
+                new AssigneeRecommendationRequest(parsed.Title, parsed.Description, finalType, finalPriority, finalHours, finalDueUtc, 1),
+                ct);
+            var best = rec.Candidates.FirstOrDefault();
+            if (best is not null)
+            {
+                finalAssigneeId = best.UserId;
+                assigneeDisplay = best.FullName;
+                assigneeSourceNote = parsed.ExplicitAssigneeQuery is not null
+                    ? $"không tìm thấy '{parsed.ExplicitAssigneeQuery}', ML tự chọn · {best.MatchScore}% phù hợp"
+                    : $"ML tự phân công · {best.MatchScore}% phù hợp";
+            }
+        }
+
+        // 4. Attach active Sprint if one exists so task appears cleanly on Board + Sprint
+        var activeSprintId = await _db.Sprints.AsNoTracking()
+            .Where(s => s.ProjectId == projectId.Value && s.Status == SprintStatus.Active)
+            .Select(s => (Guid?)s.Id)
+            .FirstOrDefaultAsync(ct);
+
+        // 5. Execute REAL task creation through TaskService (enforces RBAC, TaskCode, To Do column, ActivityLog, Notification & SignalR!)
+        var created = await _taskService.CreateTaskAsync(
+            userId,
+            projectId.Value,
+            new CreateTaskRequest(
+                Title: parsed.Title,
+                Description: parsed.Description,
+                TaskType: finalType,
+                Priority: finalPriority,
+                StoryPoints: finalStoryPoints,
+                EstimateHours: finalHours,
+                SprintId: activeSprintId,
+                ColumnId: null,
+                AssigneeId: finalAssigneeId,
+                StartDate: null,
+                DueDate: finalDueUtc,
+                LabelIds: null),
+            ct);
+
+        var dueVnStr = finalDueUtc.AddHours(7).ToString("dd/MM/yyyy");
+        var typeNote = parsed.ExplicitType.HasValue ? "theo yêu cầu" : $"ML {sug.TaskTypeConfidence}%";
+        var prioNote = parsed.ExplicitPriority.HasValue ? "theo yêu cầu" : $"ML {sug.PriorityConfidence}%";
+
+        var reply = $"Đã tự động tạo công việc {created.TaskCode} — \"{created.Title}\" và đưa lên Bảng công việc! " +
+                    $"Loại: {finalType} ({typeNote}) · Ưu tiên: {FormatPriorityVi(finalPriority)} ({prioNote}) · " +
+                    $"Phụ trách: {assigneeDisplay} ({assigneeSourceNote}) · Hạn chót: {dueVnStr} ({dueSourceNote}) · Ước lượng: {finalHours}g ({finalStoryPoints} pts).";
+
+        var cards = new List<AssistantCardDto>
+        {
+            new($"{created.TaskCode} · {created.Title}",
+                string.IsNullOrWhiteSpace(created.Description)
+                    ? "Đã gắn vào cột Cần làm (To Do) và gửi thông báo cho người phụ trách."
+                    : $"Nội dung: {(created.Description.Length > 140 ? created.Description[..140] + "..." : created.Description)}",
+                $"{finalType} · {FormatPriorityVi(finalPriority)}",
+                finalPriority >= TaskPriority.High ? "danger" : "success",
+                "open-task",
+                new Dictionary<string, string> { ["taskId"] = created.Id.ToString() }),
+            new($"Phụ trách: {assigneeDisplay}",
+                $"Hạn chót: {dueVnStr} ({dueSourceNote}) · Ước lượng: {finalHours} giờ · {assigneeSourceNote}",
+                $"Hạn {dueVnStr}",
+                "info",
+                "open-task",
+                new Dictionary<string, string> { ["taskId"] = created.Id.ToString() })
+        };
+
+        var actions = new List<AssistantActionDto>
+        {
+            new($"Mở chi tiết {created.TaskCode}", "open-task", new Dictionary<string, string> { ["taskId"] = created.Id.ToString() }),
+            new("Xem trên Bảng công việc", "navigate", new Dictionary<string, string> { ["view"] = "board" })
+        };
+
+        return BuildResponse(reply, intent, conf, sw, cards, actions, [
+            $"Kiểm tra chi tiết {created.TaskCode}",
+            "Công việc nào đang có nguy cơ trễ hạn cao nhất?",
+            "Ai đang làm nhiều việc nhất trong dự án?"
+        ], refreshData: true);
+    }
+
+    private static ParsedTaskCommand ParseTaskCreationCommand(string rawMessage)
+    {
+        var work = rawMessage.Trim();
+
+        // Step A: Strip leading create command phrase
+        work = StripCreateCommandPrefixRegex().Replace(work, "").Trim();
+
+        // Step B: Extract explicit deadline (do before stripping priority/assignee so date tokens don't leak into title)
+        DateTime? explicitDue = null;
+        var nowVn = DateTime.UtcNow.AddHours(7);
+        var todayVn = nowVn.Date;
+
+        var isoMatch = IsoDateClauseRegex().Match(work);
+        if (isoMatch.Success && DateTime.TryParseExact(isoMatch.Groups[1].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var isoDate))
+        {
+            explicitDue = new DateTime(isoDate.Year, isoDate.Month, isoDate.Day, 12, 0, 0, DateTimeKind.Utc);
+            work = work.Remove(isoMatch.Index, isoMatch.Length);
+        }
+        else
+        {
+            var vnDateMatch = VnDateClauseRegex().Match(work);
+            if (vnDateMatch.Success &&
+                int.TryParse(vnDateMatch.Groups[1].Value, out var day) &&
+                int.TryParse(vnDateMatch.Groups[2].Value, out var month) &&
+                day is >= 1 and <= 31 && month is >= 1 and <= 12)
+            {
+                var year = vnDateMatch.Groups[3].Success && int.TryParse(vnDateMatch.Groups[3].Value, out var y)
+                    ? (y < 100 ? 2000 + y : y)
+                    : todayVn.Year;
+                var maxDay = DateTime.DaysInMonth(year, month);
+                var safeDay = Math.Min(day, maxDay);
+                var candidate = new DateTime(year, month, safeDay);
+                if (!vnDateMatch.Groups[3].Success && candidate < todayVn)
+                {
+                    year++;
+                    safeDay = Math.Min(day, DateTime.DaysInMonth(year, month));
+                    candidate = new DateTime(year, month, safeDay);
+                }
+                explicitDue = new DateTime(candidate.Year, candidate.Month, candidate.Day, 12, 0, 0, DateTimeKind.Utc);
+                work = work.Remove(vnDateMatch.Index, vnDateMatch.Length);
+            }
+            else
+            {
+                var relDaysMatch = RelativeDaysClauseRegex().Match(work);
+                if (relDaysMatch.Success && int.TryParse(relDaysMatch.Groups[1].Value, out var addDays) && addDays is >= 1 and <= 180)
+                {
+                    var d = todayVn.AddDays(addDays);
+                    explicitDue = new DateTime(d.Year, d.Month, d.Day, 12, 0, 0, DateTimeKind.Utc);
+                    work = work.Remove(relDaysMatch.Index, relDaysMatch.Length);
+                }
+                else
+                {
+                    var relWeeksMatch = RelativeWeeksClauseRegex().Match(work);
+                    if (relWeeksMatch.Success)
+                    {
+                        var weeks = relWeeksMatch.Groups[1].Success && int.TryParse(relWeeksMatch.Groups[1].Value, out var w) ? Math.Clamp(w, 1, 26) : 1;
+                        var d = todayVn.AddDays(weeks * 7);
+                        explicitDue = new DateTime(d.Year, d.Month, d.Day, 12, 0, 0, DateTimeKind.Utc);
+                        work = work.Remove(relWeeksMatch.Index, relWeeksMatch.Length);
+                    }
+                    else
+                    {
+                        var namedDayMatch = NamedDayClauseRegex().Match(work);
+                        if (namedDayMatch.Success)
+                        {
+                            var token = namedDayMatch.Groups[1].Value.ToLowerInvariant();
+                            DateTime targetDate = token switch
+                            {
+                                "hôm nay" or "today" => todayVn,
+                                "ngày mai" or "mai" or "tomorrow" => todayVn.AddDays(1),
+                                "ngày kia" or "ngày mốt" or "mốt" => todayVn.AddDays(2),
+                                "cuối tuần" or "chủ nhật" => NextDayOfWeek(todayVn, DayOfWeek.Sunday),
+                                _ => ResolveVietnameseWeekday(todayVn, token)
+                            };
+                            explicitDue = new DateTime(targetDate.Year, targetDate.Month, targetDate.Day, 12, 0, 0, DateTimeKind.Utc);
+                            work = work.Remove(namedDayMatch.Index, namedDayMatch.Length);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Step C: Extract explicit Assignee ("giao cho Lanh1", "phụ trách Minh Hải", "assign to Dev")
+        string? explicitAssignee = null;
+        var assignMatch = AssigneeClauseRegex().Match(work);
+        if (assignMatch.Success)
+        {
+            explicitAssignee = assignMatch.Groups[1].Value.Trim(' ', ',', '.', ';', ':');
+            work = work.Remove(assignMatch.Index, assignMatch.Length);
+        }
+
+        // Step D: Extract explicit Estimate Hours ("ước lượng 6 giờ", "4h")
+        decimal? explicitHours = null;
+        var hoursMatch = HoursClauseRegex().Match(work);
+        if (hoursMatch.Success &&
+            decimal.TryParse(hoursMatch.Groups[1].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedH) &&
+            parsedH is >= 0.5m and <= 200m)
+        {
+            explicitHours = Math.Round(parsedH * 2m) / 2m;
+            work = work.Remove(hoursMatch.Index, hoursMatch.Length);
+        }
+
+        // Step E: Extract explicit Priority ("mức khẩn cấp", "ưu tiên cao", "ưu tiên thấp")
+        TaskPriority? explicitPriority = null;
+        var prioMatch = ExplicitPriorityClauseRegex().Match(work);
+        if (prioMatch.Success)
+        {
+            var pTxt = prioMatch.Value.ToLowerInvariant();
+            if (pTxt.Contains("khẩn") || pTxt.Contains("gấp") || pTxt.Contains("urgent") || pTxt.Contains("critical"))
+                explicitPriority = TaskPriority.Urgent;
+            else if (pTxt.Contains("cao") || pTxt.Contains("quan trọng") || pTxt.Contains("high"))
+                explicitPriority = TaskPriority.High;
+            else if (pTxt.Contains("trung bình") || pTxt.Contains("bình thường") || pTxt.Contains("medium"))
+                explicitPriority = TaskPriority.Medium;
+            else if (pTxt.Contains("thấp") || pTxt.Contains("low"))
+                explicitPriority = TaskPriority.Low;
+
+            work = work.Remove(prioMatch.Index, prioMatch.Length);
+        }
+
+        // Step F: Extract explicit TaskType only if user wrote "loại bug / loại story / loại task"
+        TaskType? explicitType = null;
+        var typeMatch = ExplicitTypeClauseRegex().Match(work);
+        if (typeMatch.Success)
+        {
+            var tTxt = typeMatch.Groups[1].Value.ToLowerInvariant();
+            explicitType = tTxt switch
+            {
+                "bug" or "lỗi" => TaskType.Bug,
+                "story" or "câu chuyện" or "tính năng" => TaskType.Story,
+                _ => TaskType.Task
+            };
+            work = work.Remove(typeMatch.Index, typeMatch.Length);
+        }
+
+        // Step G: Split Title and Description via "với nội dung ..." / "mô tả ..." / "chi tiết ..."
+        string title;
+        string? description = null;
+        var descMatch = DescriptionSeparatorRegex().Match(work);
+        if (descMatch.Success)
+        {
+            var before = CleanupClause(work[..descMatch.Index]);
+            var after = CleanupClause(work[(descMatch.Index + descMatch.Length)..]);
+            if (before.Length >= 3)
+            {
+                title = CapitalizeFirst(TrimToMax(before, 200));
+                description = after.Length >= 2 ? CapitalizeFirst(after) : null;
+            }
+            else
+            {
+                // User wrote "Tạo công việc với nội dung ..." without separate title
+                title = CapitalizeFirst(TrimToMax(after, 100));
+                description = after.Length > 30 ? CapitalizeFirst(after) : null;
+            }
+        }
+        else
+        {
+            var cleaned = CleanupClause(work);
+            title = CapitalizeFirst(TrimToMax(cleaned, 200));
+            description = cleaned.Length > 120 ? CapitalizeFirst(cleaned) : null;
+        }
+
+        return new ParsedTaskCommand(title, description, explicitPriority, explicitType, explicitHours, explicitDue, explicitAssignee);
+    }
+
+    private static int ComputeSmartDeadlineDays(decimal estimateHours, TaskPriority priority)
+    {
+        var effortDays = (int)Math.Ceiling((double)estimateHours / 4.5);
+        return priority switch
+        {
+            TaskPriority.Urgent => Math.Clamp(effortDays, 1, 2),
+            TaskPriority.High => Math.Clamp(effortDays + 1, 2, 5),
+            TaskPriority.Medium => Math.Clamp(effortDays + 2, 3, 9),
+            _ => Math.Clamp(effortDays + 3, 5, 14)
+        };
+    }
+
+    private static DateTime AddWorkingDaysUtcNoon(int workingDays)
+    {
+        var date = DateTime.UtcNow.AddHours(7).Date;
+        var added = 0;
+        while (added < workingDays)
+        {
+            date = date.AddDays(1);
+            if (date.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday)
+            {
+                added++;
+            }
+        }
+        return new DateTime(date.Year, date.Month, date.Day, 12, 0, 0, DateTimeKind.Utc);
+    }
+
+    private static DateTime NextDayOfWeek(DateTime fromDate, DayOfWeek target)
+    {
+        var daysAhead = ((int)target - (int)fromDate.DayOfWeek + 7) % 7;
+        if (daysAhead == 0) daysAhead = 7;
+        return fromDate.AddDays(daysAhead);
+    }
+
+    private static DateTime ResolveVietnameseWeekday(DateTime fromDate, string token)
+    {
+        if (token.Contains('2')) return NextDayOfWeek(fromDate, DayOfWeek.Monday);
+        if (token.Contains('3')) return NextDayOfWeek(fromDate, DayOfWeek.Tuesday);
+        if (token.Contains('4')) return NextDayOfWeek(fromDate, DayOfWeek.Wednesday);
+        if (token.Contains('5')) return NextDayOfWeek(fromDate, DayOfWeek.Thursday);
+        if (token.Contains('6')) return NextDayOfWeek(fromDate, DayOfWeek.Friday);
+        if (token.Contains('7')) return NextDayOfWeek(fromDate, DayOfWeek.Saturday);
+        return NextDayOfWeek(fromDate, DayOfWeek.Sunday);
+    }
+
+    private static string CleanupClause(string s)
+    {
+        var cleaned = MultiSpaceRegex().Replace(s, " ").Trim(' ', ',', '.', ';', ':', '-', '–', '"', '\'');
+        // Remove dangling trailing conjunctions like "với", "và", "để" left after stripping clauses
+        cleaned = Regex.Replace(cleaned, @"\s+(?:với|và|cho|tại|ở|có)\s*$", "", RegexOptions.IgnoreCase).Trim(' ', ',', '.', ';', ':');
+        return cleaned;
+    }
+
+    private static string TrimToMax(string s, int maxLen) =>
+        s.Length <= maxLen ? s : s[..maxLen].TrimEnd();
+
+    private static string RemoveDiacritics(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+        var normalized = text.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(normalized.Length);
+        foreach (var ch in normalized)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
+            {
+                sb.Append(ch == 'đ' ? 'd' : (ch == 'Đ' ? 'D' : ch));
+            }
+        }
+        return sb.ToString().Normalize(NormalizationForm.FormC);
     }
 
     // ==================== User & PM Intent Handlers ====================
@@ -689,12 +1115,12 @@ public partial class MlAssistantService
         }
 
         return BuildResponse(
-            "Tôi là Trợ lý Dự án Aligno chạy 100% bằng 6 mô hình ML.NET nội bộ (không cần API ngoài, 100% số liệu thật). Bạn có thể hỏi tôi về: rủi ro trễ hạn/bị từ chối, gợi ý người phụ trách, ước lượng giờ & phân loại task, việc cá nhân, hàng chờ PM duyệt, tải thành viên hoặc tra cứu theo mã công việc (VD: TKGD-2).",
+            "Tôi là Trợ lý Dự án Aligno chạy 100% bằng 6 mô hình ML.NET nội bộ (không cần API ngoài, 100% số liệu thật). Tôi có thể TỰ ĐỘNG TẠO CÔNG VIỆC mới (tự gán người làm, mức ưu tiên, giờ ước lượng & hạn chót), phân tích rủi ro trễ hạn/bị từ chối, gợi ý người phụ trách, kiểm tra việc cá nhân, hàng chờ PM duyệt hoặc tra cứu mã task (VD: TKGD-2).",
             intent, conf, sw, [], [],
             [
+                "Tạo công việc sửa lỗi đăng nhập 500 với nội dung kiểm tra token, hạn ngày mai",
                 "Công việc nào đang có nguy cơ trễ hạn cao nhất?",
-                "Hôm nay tôi còn mấy việc chưa xong?",
-                "Ước lượng task: Khẩn cấp sửa lỗi crash 500 đăng nhập"
+                "Hôm nay tôi còn mấy việc chưa xong?"
             ]);
     }
 
@@ -741,7 +1167,8 @@ public partial class MlAssistantService
         Stopwatch sw,
         List<AssistantCardDto> cards,
         List<AssistantActionDto> actions,
-        List<string> followUps)
+        List<string> followUps,
+        bool refreshData = false)
     {
         sw.Stop();
         return new AssistantChatResponseDto(
@@ -752,7 +1179,8 @@ public partial class MlAssistantService
             sw.ElapsedMilliseconds,
             cards,
             actions,
-            followUps);
+            followUps,
+            refreshData);
     }
 
     private static string ExtractCleanTaskPhrase(string message)
@@ -807,4 +1235,43 @@ public partial class MlAssistantService
 
     [GeneratedRegex(@"\s*(?:cho\s+ai(?:\s+hợp\s+nhất|\s+phù\s+hợp|\s+là\s+hợp\s+lý\s+nhất)?|mất\s+(?:khoảng\s+)?(?:mấy|bao\s+nhiêu)\s+(?:giờ|tiếng)|mất\s+bao\s+lâu|nên\s+để\s+ưu\s+tiên\s+nào|thuộc\s+loại\s+gì)\s*\??$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex ConversationalSuffixRegex();
+
+    [GeneratedRegex(@"^(?:(?:tôi\s+|mình\s+)?(?:muốn|cần)\s+|(?:hãy|giúp\s+tôi|nhờ\s+(?:bạn|ml|trợ\s+lý)|vui\s+lòng)\s+)?(?:tạo(?:\s+giúp(?:\s+tôi)?)?|thêm(?:\s+giúp(?:\s+tôi)?)?|lập|khởi\s+tạo|create|add)\s+(?:một\s+|ngay\s+|nhanh\s+|mới\s+|a\s+(?:new\s+)?)?(?:công\s+việc|đầu\s+việc|việc|task|bug|story)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex CreateTaskCommandRegex();
+
+    [GeneratedRegex(@"^(?:(?:tôi\s+|mình\s+)?(?:muốn|cần)\s+|(?:hãy|giúp\s+tôi|nhờ\s+(?:bạn|ml|trợ\s+lý)|vui\s+lòng)\s+)?(?:tạo(?:\s+giúp(?:\s+tôi)?)?|thêm(?:\s+giúp(?:\s+tôi)?)?|lập|khởi\s+tạo|create|add)\s+(?:một\s+|ngay\s+|nhanh\s+|mới\s+|a\s+(?:new\s+)?)?(?:công\s+việc|đầu\s+việc|việc|task|bug|story)(?:\s+mới)?\s*(?::|-)?\s*", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex StripCreateCommandPrefixRegex();
+
+    [GeneratedRegex(@",?\s*(?:hạn(?:\s+chót)?|deadline|trước\s+ngày|đến\s+ngày|due(?:\s+date)?)\s*:?\s*(\d{4}-\d{2}-\d{2})\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex IsoDateClauseRegex();
+
+    [GeneratedRegex(@",?\s*(?:hạn(?:\s+chót)?|deadline|trước\s+ngày|đến\s+ngày|ngày|due(?:\s+date)?)\s*:?\s*(\d{1,2})[/\-](\d{1,2})(?:[/\-](\d{2,4}))?\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex VnDateClauseRegex();
+
+    [GeneratedRegex(@",?\s*(?:hạn(?:\s+chót)?|deadline|due(?:\s+in)?|trong|sau)?\s*(\d{1,2})\s*(?:ngày(?:\s+nữa|\s+tới)?|days?(?:\s+from\s+now)?)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex RelativeDaysClauseRegex();
+
+    [GeneratedRegex(@",?\s*(?:hạn(?:\s+chót)?|deadline|due)?\s*(?:sau\s+)?(\d{1,2})?\s*(?:tuần\s+(?:nữa|sau|tới)|next\s+week|weeks?)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex RelativeWeeksClauseRegex();
+
+    [GeneratedRegex(@",?\s*(?:hạn(?:\s+chót)?|deadline|due(?:\s+on)?|trước|vào)?\s*(hôm\s+nay|ngày\s+mai|ngày\s+kia|ngày\s+mốt|cuối\s+tuần|chủ\s+nhật|thứ\s*[2-7]|today|tomorrow|mai|mốt)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex NamedDayClauseRegex();
+
+    [GeneratedRegex(@",?\s*(?:giao\s+cho|phân\s+công(?:\s+cho)?|người\s+phụ\s+trách\s*:?|phụ\s+trách\s*:?|assign(?:\s+to)?\s*:?)\s+([^,.;\n]+?)(?=\s*(?:,|\.|;|\bhạn\b|\bdeadline\b|\bưu\s+tiên\b|\bmức\b|\bvới\s+nội\s+dung\b|\bmô\s+tả\b|\bnội\s+dung\b|\bước\s+lượng\b|$))", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex AssigneeClauseRegex();
+
+    [GeneratedRegex(@",?\s*(?:ước\s+lượng|dự\s+kiến|khoảng|estimate)?\s*(\d+(?:[.,]\d+)?)\s*(?:giờ|tiếng|hours?|h)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex HoursClauseRegex();
+
+    [GeneratedRegex(@",?\s*(?:(?:mức(?:\s+độ)?|độ\s+ưu\s+tiên|ưu\s+tiên|priority)\s*:?\s*(?:khẩn\s+cấp|cực\s+gấp|rất\s+gấp|cao|quan\s+trọng|trung\s+bình|bình\s+thường|thấp|urgent|critical|high|medium|low)|(?:mức\s+)?khẩn\s+cấp|\bgấp\b)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex ExplicitPriorityClauseRegex();
+
+    [GeneratedRegex(@",?\s*(?:loại(?:\s+công\s+việc)?|type)\s*:?\s*(bug|lỗi|story|câu\s+chuyện|tính\s+năng|task)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex ExplicitTypeClauseRegex();
+
+    [GeneratedRegex(@",?\s*(?:với\s+)?(?:nội\s+dung(?:\s+công\s+việc)?|mô\s+tả(?:\s+chi\s+tiết)?|chi\s+tiết|description)\s*(?:là|:)?\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex DescriptionSeparatorRegex();
+
+    [GeneratedRegex(@"\s{2,}", RegexOptions.Compiled)]
+    private static partial Regex MultiSpaceRegex();
 }

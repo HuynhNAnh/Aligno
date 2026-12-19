@@ -1,5 +1,6 @@
-import { api, esc, handleError, state } from "../core/state.js";
+import { api, esc, handleError, showToast, state } from "../core/state.js";
 import { render, setView } from "../core/router.js";
+import { loadCurrentViewData, loadMyTasksCount } from "./workspace.js";
 import { openTaskDetail } from "../modals/task-detail.js";
 import { prepareCreateTaskModal } from "../modals/app-modals.js";
 import { loadAdminData } from "../admin/admin-portal.js";
@@ -176,6 +177,10 @@ async function sendAssistantMessage(rawText) {
     if (d.followUpSuggestions?.length) {
       quickPrompts = d.followUpSuggestions;
       renderAssistantChips();
+    }
+    if (d.refreshData) {
+      showToast("Trợ lý AI đã tự động tạo công việc và cập nhật lên Bảng công việc!");
+      Promise.all([loadCurrentViewData(), loadMyTasksCount()]).then(() => render()).catch(() => {});
     }
   } catch (err) {
     if (chatHistory.length && chatHistory[chatHistory.length - 1]._loading) {

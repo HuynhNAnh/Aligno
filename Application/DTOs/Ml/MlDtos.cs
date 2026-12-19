@@ -161,7 +161,8 @@ public record AssistantChatResponseDto(
     long LatencyMs,
     List<AssistantCardDto> Cards,
     List<AssistantActionDto> Actions,
-    List<string> FollowUpSuggestions);
+    List<string> FollowUpSuggestions,
+    bool RefreshData = false);
 
 public record AssistantSuggestionsDto(
     bool MlEnabled,

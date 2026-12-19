@@ -574,10 +574,43 @@ public static class SyntheticAgileDatasetGenerator
                 "cần trợ giúp sử dụng hệ thống",
                 "what commands or questions do you support",
                 "giải thích cách hoạt động của trợ lý dự án"
+            ],
+            ["CreateTaskAutonomous"] =
+            [
+                "tạo công việc sửa lỗi đăng nhập 500 trên production",
+                "tạo giúp tôi task viết api thanh toán postgresql hạn ngày mai",
+                "tạo task mới thiết kế giao diện trang báo cáo với nội dung biểu đồ doanh thu",
+                "tôi muốn tạo công việc tối ưu truy vấn cơ sở dữ liệu giao cho lanh1",
+                "thêm công việc mới hotfix lỗi bảo mật jwt mức khẩn cấp hạn thứ 6",
+                "tạo đầu việc kiểm thử tự động e2e luồng duyệt pm hạn 3 ngày nữa",
+                "lập công việc mới nâng cấp trang chủ responsive trên điện thoại",
+                "tạo ngay task sửa lỗi không gửi được thông báo signalr ưu tiên cao",
+                "tạo một công việc mới xây dựng chức năng xuất báo cáo excel",
+                "thêm giúp tôi task dọn dẹp mã nguồn và thêm validation đầu vào",
+                "create a new task fix login 500 error assign to backend dev due tomorrow",
+                "add task implement payment api with description integrate stripe webhook",
+                "create task redesign dashboard layout high priority due next week",
+                "tạo công việc với nội dung viết tài liệu hướng dẫn sử dụng hệ thống",
+                "tôi cần tạo task xử lý lỗi mất dữ liệu khi kéo thả kanban gấp",
+                "tạo mới công việc cấu hình docker và deploy tự động lên render",
+                "thêm đầu việc mới phân quyền quản trị viên hệ thống hạn tuần sau",
+                "tạo giúp công việc thiết kế màn hình hồ sơ cá nhân và đổi mật khẩu",
+                "tạo task kiểm tra bảo mật cors và giới hạn tốc độ api hạn 25/12",
+                "tôi muốn thêm công việc sửa lỗi vỡ giao diện trên mobile với nội dung căn chỉnh nút bấm",
+                "tạo việc mới tích hợp gửi email xác thực tài khoản ưu tiên trung bình",
+                "lên lịch tạo task tối ưu tốc độ tải bảng công việc kanban",
+                "khởi tạo công việc xây dựng trang quản lý thành viên workspace",
+                "tạo nhanh task sửa lỗi chính tả thông báo tiếng việt ưu tiên thấp",
+                "add a new bug task fix crash when uploading large attachment",
+                "create feature story build realtime notification center due in 5 days",
+                "tạo công việc tự động phân công người làm cho tính năng tìm kiếm nâng cao",
+                "tạo task mới với mô tả bổ sung bộ lọc theo người phụ trách và trạng thái",
+                "giúp tôi tạo công việc hoàn thiện slide báo cáo và tài liệu kiến trúc",
+                "thêm một task mới vá lỗi 403 sai quyền truy cập dự án riêng tư"
             ]
         };
 
-        var list = new List<AssistantIntentInput>(900);
+        var list = new List<AssistantIntentInput>(990);
         var politePrefixes = new[] { "", "cho tôi biết ", "hãy kiểm tra ", "giúp tôi xem " };
         var politeSuffixes = new[] { "", " giúp tôi", " ngay bây giờ", " hôm nay" };
 
@@ -610,7 +643,8 @@ public static class SyntheticAgileDatasetGenerator
                                 core.StartsWith("classify ") || core.StartsWith("predict ") || core.StartsWith("look ") ||
                                 core.StartsWith("inspect ") || core.StartsWith("detail ") || core.StartsWith("system ") ||
                                 core.StartsWith("admin ") || core.StartsWith("platform ") || core.StartsWith("hello ") ||
-                                core.StartsWith("hi ") || core.StartsWith("help ") || core.StartsWith("hey ");
+                                core.StartsWith("hi ") || core.StartsWith("help ") || core.StartsWith("hey ") ||
+                                core.StartsWith("create ") || core.StartsWith("add ");
 
                 var variant = isEnglish
                     ? (i % 2 == 0 ? $"please {core}" : $"{core} right now")
