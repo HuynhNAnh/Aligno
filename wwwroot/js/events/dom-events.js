@@ -10,6 +10,38 @@ import { renderInvitePreviewCard } from "../views/overview.js";
 let draggedTask = null;
 let typingTimeout = null;
 
+async function openNotificationTarget(notifItem) {
+  const actionUrl = notifItem.dataset.notifAction || "";
+  const taskId = notifItem.dataset.notifTask || actionUrl.match(/\/tasks\/([0-9a-f-]{36})/i)?.[1] || "";
+  const projectId = notifItem.dataset.notifProject || actionUrl.match(/\/projects\/([0-9a-f-]{36})/i)?.[1] || "";
+
+  if (taskId) {
+    await openTaskDetail(taskId);
+    return true;
+  }
+
+  if (projectId) {
+    const targetWs = notifItem.dataset.notifWorkspace;
+    if (targetWs && targetWs !== state.activeWorkspaceId) {
+      state.activeWorkspaceId = targetWs;
+      await loadProjects(targetWs);
+    }
+    await selectProject(projectId, false);
+    await setView("board");
+    return true;
+  }
+
+  const workspaceId = actionUrl.match(/\/workspaces\/([0-9a-f-]{36})/i)?.[1] || "";
+  if (workspaceId) {
+    state.activeWorkspaceId = workspaceId;
+    await loadProjects(workspaceId);
+    await setView("overview");
+    return true;
+  }
+
+  return false;
+}
+
 // --- Global DOM Event Listeners ---
 export function wireDomEvents() {
   window.addEventListener("aligno:auth-expired", () => showAuthScreen("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."));
@@ -1351,15 +1383,12 @@ export function wireDomEvents() {
             showToast("Lời mời này đã được xử lý hoặc hết hạn.");
           }
         } else if (notifItem.dataset.notifTask) {
-          await openTaskDetail(notifItem.dataset.notifTask);
-        } else if (notifItem.dataset.notifProject) {
-          const targetWs = notifItem.dataset.notifWorkspace;
-          if (targetWs && targetWs !== state.activeWorkspaceId) {
-            state.activeWorkspaceId = targetWs;
-            await loadProjects(targetWs);
-          }
-          await selectProject(notifItem.dataset.notifProject, false);
-          await setView("board");
+          await openNotificationTarget(notifItem);
+        } else if (notifItem.dataset.notifProject || actionUrl) {
+          const opened = await openNotificationTarget(notifItem);
+          if (!opened) showToast("Thông báo này không có nội dung để mở.");
+        } else {
+          showToast("Thông báo này không có nội dung để mở.");
         }
       } catch (err) { handleError(err); }
       return;
