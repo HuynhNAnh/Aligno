@@ -23,9 +23,10 @@ public class ReportsController : ControllerBase
         _currentUser = currentUser;
     }
 
-    /// <summary>[UC-38] Tổng hợp toàn bộ "Việc của tôi" xuyên suốt mọi Workspace/Dự án</summary>
+    /// <summary>[UC-38] Tổng hợp "Việc của tôi" (hỗ trợ lọc theo Workspace hiện tại)</summary>
     [HttpGet("me/tasks")]
     public async Task<ActionResult<ApiResponse<List<MyTaskItemDto>>>> GetMyTasks(
+        [FromQuery] Guid? workspaceId,
         [FromQuery] WorkTaskStatus? status,
         [FromQuery] TaskPriority? priority,
         [FromQuery] bool? overdueOnly,
@@ -35,7 +36,7 @@ public class ReportsController : ControllerBase
         CancellationToken ct = default)
     {
         var paged = await _reportService.GetMyTasksAsync(
-            _currentUser.RequiredUserId, status, priority, overdueOnly, search, page, pageSize, ct);
+            _currentUser.RequiredUserId, workspaceId, status, priority, overdueOnly, search, page, pageSize, ct);
         return Ok(ApiResponse<List<MyTaskItemDto>>.Ok(paged.Items, paged.Meta));
     }
 

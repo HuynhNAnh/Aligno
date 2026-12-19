@@ -538,8 +538,14 @@
   }
 
   async function loadMyTasksCount() {
+    if (!state.activeWorkspaceId) {
+      state.myTasks = [];
+      document.getElementById("my-task-count").textContent = "0";
+      return;
+    }
     try {
-      const res = await api.get("/me/tasks?page=1&pageSize=100");
+      const wsParam = `workspaceId=${encodeURIComponent(state.activeWorkspaceId)}`;
+      const res = await api.get(`/me/tasks?${wsParam}&page=1&pageSize=100`);
       state.myTasks = res.data || [];
       const openCount = state.myTasks.filter(t => t.status !== "Done" && t.status !== "Cancelled").length;
       document.getElementById("my-task-count").textContent = openCount;
@@ -725,8 +731,14 @@
         const res = await api.get(`/projects/${pid}/backlog`);
         state.backlogData = res.data;
       } else if (state.activeView === "my-tasks") {
+        if (!state.activeWorkspaceId) {
+          state.myTasks = [];
+          document.getElementById("my-task-count").textContent = "0";
+          return;
+        }
+        const wsParam = `workspaceId=${encodeURIComponent(state.activeWorkspaceId)}`;
         const q = state.searchTerm.trim() ? `&search=${encodeURIComponent(state.searchTerm.trim())}` : "";
-        const res = await api.get(`/me/tasks?page=1&pageSize=100${q}`);
+        const res = await api.get(`/me/tasks?${wsParam}&page=1&pageSize=100${q}`);
         state.myTasks = res.data || [];
         document.getElementById("my-task-count").textContent = state.myTasks.filter(t => t.status !== "Done" && t.status !== "Cancelled").length;
       } else if (state.activeView === "reports") {
@@ -1269,7 +1281,9 @@
   }
 
   function renderMyTasks() {
-    const list = state.myTasks || [];
+    const ws = currentWorkspace();
+    if (!ws) return renderEmptyProjectPrompt();
+    const list = (state.myTasks || []).filter(t => t.workspaceId === ws.id);
     const open = list.filter(t => t.status !== "Done" && t.status !== "Cancelled");
     const overdue = open.filter(t => t.isOverdue);
     const review = open.filter(t => t.status === "InReview");
@@ -1286,7 +1300,7 @@
       return true;
     });
 
-    return `${pageHeading("KHÔNG GIAN CÁ NHÂN", "Việc của tôi", `Liên kết đồng bộ trực tiếp với Bảng công việc · Đánh dấu hoàn thành sẽ gửi lên cột Chờ duyệt để PM kiểm tra.`, `<button class="btn btn-light" data-view="board"><i class="bi bi-kanban me-1"></i>Bảng công việc</button>${createTaskButton()}`)}
+    return `${pageHeading(esc(ws.name.toUpperCase()), "Việc của tôi", `Các công việc được giao cho bạn trong Workspace <strong>${esc(ws.name)}</strong> · Liên kết đồng bộ với Bảng công việc.`, `<button class="btn btn-light" data-view="board"><i class="bi bi-kanban me-1"></i>Bảng công việc</button>${createTaskButton()}`)}
       <div class="stats-grid">
         <article class="stat-card"><div class="stat-top"><span>Cần xử lý</span><span class="stat-icon violet"><i class="bi bi-person-check"></i></span></div><div class="stat-value">${open.length - review.length}</div><div class="stat-foot">Cần làm / Đang thực hiện</div></article>
         <article class="stat-card"><div class="stat-top"><span>Quá hạn</span><span class="stat-icon orange"><i class="bi bi-alarm"></i></span></div><div class="stat-value">${overdue.length}</div><div class="stat-foot">Cần ưu tiên gấp</div></article>
@@ -2433,9 +2447,19 @@
         return;
       }
       state.activeWorkspaceId = e.target.value || null;
+      state.activeProjectId = null;
+      state.myTasks = [];
+      state.myTasksProjectFilter = "all";
+      state.myTasksStatusFilter = "all";
+      state.boardAssigneeFilter = "all";
+      state.boardReviewOnly = false;
+      state.overviewData = null;
+      state.boardData = null;
+      state.overviewReviewTasks = [];
+      state.activities = [];
       document.getElementById("breadcrumb-workspace").textContent = currentWorkspace()?.name || "Aligno";
       await loadProjects(state.activeWorkspaceId);
-      await loadCurrentViewData();
+      await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
       render();
     });
 
@@ -3435,8 +3459,11 @@
           });
           showToast(`Đã tạo Team "${res.data.name}" — bạn là Workspace Owner!`);
           state.activeWorkspaceId = res.data.id;
+          state.activeProjectId = null;
+          state.myTasks = [];
+          state.myTasksProjectFilter = "all";
           await loadWorkspaces();
-          await loadCurrentViewData();
+          await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
           render();
         } catch (err) { handleError(err); }
       } else if (e.target.id === "onboarding-invite-check-form") {
@@ -3532,8 +3559,13 @@
           state.activeWorkspaceId = res.data.id;
           state.activeProjectId = null;
           state.activeView = "overview";
+          state.myTasks = [];
+          state.myTasksProjectFilter = "all";
+          state.myTasksStatusFilter = "all";
+          state.overviewData = null;
+          state.boardData = null;
           await loadWorkspaces();
-          await loadCurrentViewData();
+          await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
           render();
         } catch (err) {
           handleError(err);

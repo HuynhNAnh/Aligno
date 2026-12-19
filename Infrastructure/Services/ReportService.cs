@@ -24,6 +24,7 @@ public class ReportService
 
     public async Task<PagedResult<MyTaskItemDto>> GetMyTasksAsync(
         Guid userId,
+        Guid? workspaceId = null,
         WorkTaskStatus? status = null,
         TaskPriority? priority = null,
         bool? overdueOnly = null,
@@ -39,6 +40,7 @@ public class ReportService
         var query = _db.Tasks.AsNoTracking()
             .Where(t => t.AssigneeId == userId && !t.Project.IsDeleted && !t.Project.Workspace.IsDeleted);
 
+        if (workspaceId.HasValue) query = query.Where(t => t.Project.WorkspaceId == workspaceId.Value);
         if (status.HasValue) query = query.Where(t => t.Status == status.Value);
         if (priority.HasValue) query = query.Where(t => t.Priority == priority.Value);
         if (overdueOnly == true)
