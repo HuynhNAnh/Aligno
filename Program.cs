@@ -211,6 +211,8 @@ if (app.Configuration.GetValue("Database:AutoMigrate", true))
     {
         await DbSeeder.SeedAsync(db, logger);
     }
+
+    await AdminBootstrapSeeder.EnsureSystemAdminAsync(db, app.Configuration, logger);
 }
 
 // Middleware Pipeline

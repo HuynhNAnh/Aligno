@@ -41,7 +41,13 @@
     editingTask: false,
     pendingInviteToken: null,
     pendingInviteInfo: null,
-    adminData: null
+    adminData: null,
+    adminUi: {
+      activeTab: "overview",
+      users: { search: "", status: "", role: "", page: 1 },
+      workspaces: { search: "", status: "all", page: 1 },
+      audits: { action: "", from: "", to: "", page: 1 }
+    }
   };
 
   const viewTitles = {
@@ -348,6 +354,14 @@
     state.myTasksStatusFilter = "all";
     state.myTasksProjectFilter = "all";
     state.highlightTaskId = null;
+    state.adminData = null;
+    state.adminUi = {
+      activeTab: "overview",
+      users: { search: "", status: "", role: "", page: 1 },
+      workspaces: { search: "", status: "all", page: 1 },
+      audits: { action: "", from: "", to: "", page: 1 }
+    };
+    document.getElementById("app-shell").classList.remove("admin-portal-mode");
     document.getElementById("view-content").innerHTML = "";
     document.getElementById("workspace-select").innerHTML = `<option value="">Đang tải...</option>`;
     document.getElementById("sidebar-projects").innerHTML = "";
@@ -365,19 +379,24 @@
     try {
       const meRes = await api.get("/users/me");
       state.user = meRes.data;
-      document.getElementById("view-content").innerHTML = `<div class="p-5 text-center text-muted small">Đang tải không gian làm việc...</div>`;
+      const isSysAdmin = state.user.systemRole === "SystemAdmin";
+      document.getElementById("view-content").innerHTML = `<div class="p-5 text-center text-muted small">${isSysAdmin ? "Đang tải Cổng Quản trị Hệ thống..." : "Đang tải không gian làm việc..."}</div>`;
       showAppShell();
       updateUserChrome();
 
       rt.start().then(() => updateRealtimeBadge(true)).catch(() => updateRealtimeBadge(false));
 
-      await loadWorkspaces();
-      await Promise.all([loadActiveTimer(), loadNotifications(), loadMyTasksCount()]);
-
-      if (state.user.systemRole === "SystemAdmin" && state.workspaces.length === 0) {
+      if (isSysAdmin) {
         state.activeView = "admin";
+        state.adminUi.activeTab = "overview";
+        document.getElementById("current-role-badge").textContent = "System Admin";
+        await loadAdminData();
+        render();
+        return;
       }
 
+      await loadWorkspaces();
+      await Promise.all([loadActiveTimer(), loadNotifications(), loadMyTasksCount()]);
       await loadCurrentViewData();
       render();
     } catch (err) {
@@ -393,12 +412,13 @@
   function updateUserChrome() {
     const u = state.user;
     if (!u) return;
+    const isSysAdmin = u.systemRole === "SystemAdmin";
     const ini = initials(u.fullName);
+    document.getElementById("app-shell").classList.toggle("admin-portal-mode", isSysAdmin);
     document.getElementById("sidebar-avatar").textContent = ini;
     document.getElementById("topbar-avatar-btn").textContent = ini;
     document.getElementById("sidebar-user-name").textContent = u.fullName;
-    document.getElementById("sidebar-user-title").textContent = u.jobTitle || u.email;
-    document.getElementById("nav-admin").classList.toggle("d-none", u.systemRole !== "SystemAdmin");
+    document.getElementById("sidebar-user-title").textContent = isSysAdmin ? "System Administrator" : (u.jobTitle || u.email);
   }
 
   function updateRealtimeBadge(online) {
@@ -773,12 +793,7 @@
         state.workspaceMembers = wsMemRes.data || [];
         updateRoleCard();
       } else if (state.activeView === "admin") {
-        const [dash, users, audits] = await Promise.all([
-          api.get("/admin/dashboard"),
-          api.get("/admin/users?page=1&pageSize=50"),
-          api.get("/admin/audit-logs?page=1&pageSize=25")
-        ]);
-        state.adminData = { dashboard: dash.data, users: users.data || [], audits: audits.data || [] };
+        await loadAdminData();
       }
     } catch (err) {
       handleError(err);
@@ -1621,61 +1636,497 @@
     </div>`;
   }
 
+  async function loadAdminData() {
+    if (state.user?.systemRole !== "SystemAdmin") return;
+    const ui = state.adminUi;
+    const prev = state.adminData || {};
+
+    if (ui.activeTab === "overview") {
+      const [dash, recentAudits] = await Promise.all([
+        api.get("/admin/dashboard"),
+        api.get("/admin/audit-logs?page=1&pageSize=8")
+      ]);
+      state.adminData = {
+        ...prev,
+        dashboard: dash.data,
+        recentAudits: recentAudits.data || []
+      };
+    } else if (ui.activeTab === "users") {
+      const p = new URLSearchParams({ page: String(ui.users.page || 1), pageSize: "15" });
+      if (ui.users.search.trim()) p.set("search", ui.users.search.trim());
+      if (ui.users.status) p.set("status", ui.users.status);
+      if (ui.users.role) p.set("role", ui.users.role);
+      const [dash, usersRes] = await Promise.all([
+        api.get("/admin/dashboard"),
+        api.get(`/admin/users?${p.toString()}`)
+      ]);
+      state.adminData = {
+        ...prev,
+        dashboard: dash.data,
+        users: usersRes.data || [],
+        usersMeta: usersRes.meta || null
+      };
+    } else if (ui.activeTab === "workspaces") {
+      const p = new URLSearchParams({ page: String(ui.workspaces.page || 1), pageSize: "15", status: ui.workspaces.status || "all" });
+      if (ui.workspaces.search.trim()) p.set("search", ui.workspaces.search.trim());
+      const [dash, wsRes] = await Promise.all([
+        api.get("/admin/dashboard"),
+        api.get(`/admin/workspaces?${p.toString()}`)
+      ]);
+      state.adminData = {
+        ...prev,
+        dashboard: dash.data,
+        workspaces: wsRes.data || [],
+        workspacesMeta: wsRes.meta || null
+      };
+    } else if (ui.activeTab === "audits") {
+      const p = new URLSearchParams({ page: String(ui.audits.page || 1), pageSize: "20" });
+      if (ui.audits.action.trim()) p.set("action", ui.audits.action.trim());
+      if (ui.audits.from) p.set("from", new Date(`${ui.audits.from}T00:00:00Z`).toISOString());
+      if (ui.audits.to) p.set("to", new Date(`${ui.audits.to}T23:59:59Z`).toISOString());
+      const [dash, audRes] = await Promise.all([
+        api.get("/admin/dashboard"),
+        api.get(`/admin/audit-logs?${p.toString()}`)
+      ]);
+      state.adminData = {
+        ...prev,
+        dashboard: dash.data,
+        audits: audRes.data || [],
+        auditsMeta: audRes.meta || null
+      };
+    }
+  }
+
+  function renderAdminPager(meta, dataAttr) {
+    if (!meta || meta.totalPages <= 1) {
+      return meta ? `<div class="admin-pager"><span>Hiển thị ${meta.totalItems} bản ghi</span><span>Trang 1 / 1</span></div>` : "";
+    }
+    return `<div class="admin-pager">
+      <span>Tổng <strong>${meta.totalItems}</strong> bản ghi · Trang ${meta.page} / ${meta.totalPages}</span>
+      <div class="d-flex gap-1">
+        <button type="button" class="btn btn-sm btn-light" ${dataAttr}="${meta.page - 1}" ${meta.page <= 1 ? "disabled" : ""}><i class="bi bi-chevron-left"></i> Trước</button>
+        <button type="button" class="btn btn-sm btn-light" ${dataAttr}="${meta.page + 1}" ${meta.page >= meta.totalPages ? "disabled" : ""}>Sau <i class="bi bi-chevron-right"></i></button>
+      </div>
+    </div>`;
+  }
+
+  function renderAdminOverviewTab(d) {
+    const recent = state.adminData?.recentAudits || [];
+    const totalU = Math.max(1, d?.totalUsers || 0);
+    const activeUPct = ((d?.activeUsers || 0) / totalU) * 100;
+    const pendingUPct = ((d?.pendingUsers || 0) / totalU) * 100;
+    const suspUPct = ((d?.suspendedUsers || 0) / totalU) * 100;
+
+    const totalP = Math.max(1, (d?.totalProjects || 0) + (d?.deletedProjects || 0));
+    const actPPct = ((d?.activeProjects || 0) / totalP) * 100;
+    const arcPPct = ((d?.archivedProjects || 0) / totalP) * 100;
+    const delPPct = ((d?.deletedProjects || 0) / totalP) * 100;
+
+    return `<div class="report-grid">
+      <section class="panel">
+        <div class="panel-header">
+          <div><h2 class="panel-title">Sức khỏe Hệ thống &amp; Phân bố</h2><p class="panel-subtitle">Tỷ lệ trạng thái tài khoản và dự án trên toàn nền tảng</p></div>
+        </div>
+        <div class="px-3 pb-3">
+          <div class="small fw-bold mb-1">Tài khoản người dùng (${d?.totalUsers || 0})</div>
+          <div class="overview-status-bar">
+            <div class="overview-status-seg done" style="width:${activeUPct}%" title="Active: ${d?.activeUsers || 0}"></div>
+            <div class="overview-status-seg review" style="width:${pendingUPct}%" title="Chờ xác thực: ${d?.pendingUsers || 0}"></div>
+            <div class="overview-status-seg" style="width:${suspUPct}%;background:#dc2626" title="Bị khóa: ${d?.suspendedUsers || 0}"></div>
+          </div>
+          <div class="d-flex flex-wrap gap-3 small text-muted mb-3">
+            <span><i class="bi bi-circle-fill me-1" style="color:#30b891;font-size:8px"></i>Active: <strong>${d?.activeUsers || 0}</strong></span>
+            <span><i class="bi bi-circle-fill me-1" style="color:#f1a355;font-size:8px"></i>Chờ xác thực: <strong>${d?.pendingUsers || 0}</strong></span>
+            <span><i class="bi bi-circle-fill me-1" style="color:#dc2626;font-size:8px"></i>Bị khóa: <strong>${d?.suspendedUsers || 0}</strong></span>
+            <span><i class="bi bi-shield-lock-fill me-1 text-primary" style="font-size:10px"></i>System Admin: <strong>${d?.totalSystemAdmins || 0}</strong></span>
+          </div>
+
+          <div class="small fw-bold mb-1">Dự án trên toàn hệ thống (${(d?.totalProjects || 0) + (d?.deletedProjects || 0)})</div>
+          <div class="overview-status-bar">
+            <div class="overview-status-seg progress" style="width:${actPPct}%" title="Đang hoạt động: ${d?.activeProjects || 0}"></div>
+            <div class="overview-status-seg todo" style="width:${arcPPct}%" title="Archived: ${d?.archivedProjects || 0}"></div>
+            <div class="overview-status-seg" style="width:${delPPct}%;background:#dc2626" title="Đã xóa mềm: ${d?.deletedProjects || 0}"></div>
+          </div>
+          <div class="d-flex flex-wrap gap-3 small text-muted">
+            <span><i class="bi bi-circle-fill me-1" style="color:#5599ec;font-size:8px"></i>Đang hoạt động: <strong>${d?.activeProjects || 0}</strong></span>
+            <span><i class="bi bi-circle-fill me-1" style="color:#a5a8b8;font-size:8px"></i>Lưu trữ (Archived): <strong>${d?.archivedProjects || 0}</strong></span>
+            <span><i class="bi bi-circle-fill me-1" style="color:#dc2626;font-size:8px"></i>Đã xóa mềm: <strong>${d?.deletedProjects || 0}</strong></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div><h2 class="panel-title">Sự kiện Quản trị &amp; Bảo mật mới nhất</h2><p class="panel-subtitle">8 bản ghi gần nhất từ SystemAuditLogs</p></div>
+          <button type="button" class="text-link" data-admin-tab="audits">Xem tất cả <i class="bi bi-arrow-right"></i></button>
+        </div>
+        <div class="backlog-table-wrap">
+          <table class="backlog-table">
+            <thead><tr><th>Hành động</th><th>Người thực hiện</th><th>Thời gian</th></tr></thead>
+            <tbody>
+              ${recent.length ? recent.map(a => `<tr class="clickable-row" data-admin-audit-detail="${a.id}" data-audit-source="recent">
+                <td><strong>${esc(a.action)}</strong><div class="small text-muted">${esc(a.targetEntity || "")}</div></td>
+                <td>${esc(a.actorEmail || "Hệ thống")}</td>
+                <td>${formatDateTime(a.createdAt)}</td>
+              </tr>`).join("") : `<tr><td colspan="3" class="text-center text-muted py-4">Chưa có sự kiện nào.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>`;
+  }
+
+  function renderAdminUsersTab() {
+    const users = state.adminData?.users || [];
+    const meta = state.adminData?.usersMeta;
+    const f = state.adminUi.users;
+    const userStatusLabels = { Active: "Hoạt động", PendingVerification: "Chờ xác thực", Suspended: "Đã khóa" };
+
+    return `<section class="panel">
+      <div class="panel-header">
+        <div><h2 class="panel-title">Quản lý Tài khoản Người dùng (UC-40)</h2><p class="panel-subtitle">Tra cứu, cấp/hạ quyền SystemAdmin (BR-ADMIN-01), khóa tài khoản &amp; ngắt phiên SignalR tức thì</p></div>
+      </div>
+      <form class="admin-filter-row" id="admin-user-search-form">
+        <input type="search" class="form-control form-control-sm" id="admin-user-search-input" style="max-width:260px" value="${esc(f.search)}" placeholder="Tìm theo họ tên hoặc email...">
+        <select class="form-select form-select-sm" id="admin-user-status-filter" style="width:165px">
+          <option value="" ${f.status === "" ? "selected" : ""}>Mọi trạng thái</option>
+          <option value="Active" ${f.status === "Active" ? "selected" : ""}>Hoạt động (Active)</option>
+          <option value="PendingVerification" ${f.status === "PendingVerification" ? "selected" : ""}>Chờ xác thực</option>
+          <option value="Suspended" ${f.status === "Suspended" ? "selected" : ""}>Đã khóa (Suspended)</option>
+        </select>
+        <select class="form-select form-select-sm" id="admin-user-role-filter" style="width:155px">
+          <option value="" ${f.role === "" ? "selected" : ""}>Mọi vai trò</option>
+          <option value="SystemAdmin" ${f.role === "SystemAdmin" ? "selected" : ""}>System Admin</option>
+          <option value="User" ${f.role === "User" ? "selected" : ""}>Người dùng (User)</option>
+        </select>
+        <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search me-1"></i>Tìm</button>
+      </form>
+      <div class="backlog-table-wrap">
+        <table class="backlog-table">
+          <thead><tr><th>Người dùng</th><th>Vai trò hệ thống</th><th>Trạng thái</th><th>Teams</th><th>Đăng nhập cuối</th><th>Thao tác</th></tr></thead>
+          <tbody>
+            ${users.length ? users.map(u => {
+              const isSelf = u.id === state.user.id;
+              const isSysAdmin = u.systemRole === "SystemAdmin";
+              const statusBtn = u.status === "Suspended"
+                ? `<button type="button" class="btn btn-sm btn-outline-success py-0 px-2" data-admin-user-status="${esc(u.id)}" data-next-status="Active">Mở khóa</button>`
+                : (u.status === "PendingVerification"
+                  ? `<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" data-admin-user-status="${esc(u.id)}" data-next-status="Active">Kích hoạt</button>
+                     <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" data-admin-user-status="${esc(u.id)}" data-next-status="Suspended" data-user-email="${esc(u.email)}">Khóa</button>`
+                  : `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" data-admin-user-status="${esc(u.id)}" data-next-status="Suspended" data-user-email="${esc(u.email)}">Khóa</button>`);
+              const roleBtn = isSysAdmin
+                ? `<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-admin-user-role="${esc(u.id)}" data-next-role="User" data-user-email="${esc(u.email)}" title="Hạ xuống User thường">Hạ User</button>`
+                : (u.status !== "Suspended"
+                  ? `<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2" data-admin-user-role="${esc(u.id)}" data-next-role="SystemAdmin" data-user-email="${esc(u.email)}" title="Cấp quyền System Admin">Cấp Admin</button>`
+                  : "");
+              return `<tr>
+                <td>
+                  <strong>${esc(u.fullName)}</strong>${isSelf ? ` <span class="badge bg-secondary-subtle text-secondary ms-1">Bạn</span>` : ""}
+                  <div class="small text-muted">${esc(u.email)}</div>
+                </td>
+                <td>${isSysAdmin ? `<span class="badge-sysadmin"><i class="bi bi-shield-lock-fill"></i>SystemAdmin</span>` : `<span class="text-muted">User</span>`}</td>
+                <td><span class="status-pill ${esc(u.status)}">${esc(userStatusLabels[u.status] || u.status)}</span></td>
+                <td><strong>${u.workspaceCount}</strong></td>
+                <td>${u.lastLoginAt ? formatDateTime(u.lastLoginAt) : `<span class="text-muted">Chưa đăng nhập</span>`}</td>
+                <td>
+                  <div class="d-flex flex-wrap gap-1">
+                    <button type="button" class="btn btn-sm btn-light py-0 px-2" data-admin-user-detail="${esc(u.id)}" title="Xem chi tiết tài khoản">Chi tiết</button>
+                    ${!isSelf ? `${roleBtn}${statusBtn}` : ""}
+                  </div>
+                </td>
+              </tr>`;
+            }).join("") : `<tr><td colspan="6" class="text-center text-muted py-4">Không tìm thấy tài khoản phù hợp.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+      ${renderAdminPager(meta, "data-admin-page-users")}
+    </section>`;
+  }
+
+  function renderAdminWorkspacesTab() {
+    const list = state.adminData?.workspaces || [];
+    const meta = state.adminData?.workspacesMeta;
+    const f = state.adminUi.workspaces;
+
+    return `<section class="panel">
+      <div class="panel-header">
+        <div><h2 class="panel-title">Quản lý Toàn bộ Teams / Workspaces (UC-43)</h2><p class="panel-subtitle">Giám sát mọi Team trên nền tảng, xem thành viên &amp; dự án, chuyển Owner khẩn cấp, xóa mềm và khôi phục</p></div>
+      </div>
+      <form class="admin-filter-row" id="admin-ws-search-form">
+        <input type="search" class="form-control form-control-sm" id="admin-ws-search-input" style="max-width:280px" value="${esc(f.search)}" placeholder="Tìm theo tên Team, slug hoặc Owner...">
+        <select class="form-select form-select-sm" id="admin-ws-status-filter" style="width:175px">
+          <option value="all" ${f.status === "all" ? "selected" : ""}>Tất cả Teams</option>
+          <option value="active" ${f.status === "active" ? "selected" : ""}>Đang hoạt động</option>
+          <option value="deleted" ${f.status === "deleted" ? "selected" : ""}>Đã xóa mềm</option>
+        </select>
+        <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search me-1"></i>Tìm</button>
+      </form>
+      <div class="backlog-table-wrap">
+        <table class="backlog-table">
+          <thead><tr><th>Team / Workspace</th><th>Chủ sở hữu (Owner)</th><th>Thành viên / Dự án</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr></thead>
+          <tbody>
+            ${list.length ? list.map(w => `<tr>
+              <td><strong>${esc(w.name)}</strong><div class="small text-muted">/${esc(w.slug)}</div></td>
+              <td><strong>${esc(w.ownerName)}</strong><div class="small text-muted">${esc(w.ownerEmail)}</div></td>
+              <td><strong>${w.memberCount}</strong> thành viên · <strong>${w.projectCount}</strong> dự án</td>
+              <td>${w.isDeleted ? `<span class="status-pill Deleted">Đã xóa mềm</span>` : `<span class="status-pill Active">Đang hoạt động</span>`}</td>
+              <td>${formatDateTime(w.createdAt)}</td>
+              <td>
+                <div class="d-flex flex-wrap gap-1">
+                  <button type="button" class="btn btn-sm btn-light py-0 px-2" data-admin-ws-detail="${esc(w.id)}">Chi tiết &amp; Owner</button>
+                  ${w.isDeleted
+                    ? `<button type="button" class="btn btn-sm btn-outline-success py-0 px-2" data-admin-ws-restore="${esc(w.id)}" data-ws-name="${esc(w.name)}">Khôi phục</button>`
+                    : `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" data-admin-ws-delete="${esc(w.id)}" data-ws-name="${esc(w.name)}">Xóa mềm</button>`}
+                </div>
+              </td>
+            </tr>`).join("") : `<tr><td colspan="6" class="text-center text-muted py-4">Không có Workspace nào khớp bộ lọc.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+      ${renderAdminPager(meta, "data-admin-page-ws")}
+    </section>`;
+  }
+
+  function renderAdminAuditsTab() {
+    const audits = state.adminData?.audits || [];
+    const meta = state.adminData?.auditsMeta;
+    const f = state.adminUi.audits;
+
+    return `<section class="panel">
+      <div class="panel-header">
+        <div><h2 class="panel-title">Nhật ký Bảo mật &amp; Quản trị Hệ thống (UC-42)</h2><p class="panel-subtitle">Tra cứu toàn bộ thao tác nhạy cảm, đổi vai trò, khóa tài khoản và quản trị Workspace</p></div>
+      </div>
+      <form class="admin-filter-row" id="admin-audit-filter-form">
+        <input type="search" class="form-control form-control-sm" id="admin-audit-action-input" style="max-width:250px" value="${esc(f.action)}" placeholder="Lọc theo hành động hoặc email...">
+        <input type="date" class="form-control form-control-sm" id="admin-audit-from" style="width:150px" value="${esc(f.from)}" title="Từ ngày">
+        <input type="date" class="form-control form-control-sm" id="admin-audit-to" style="width:150px" value="${esc(f.to)}" title="Đến ngày">
+        <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>Lọc</button>
+        ${(f.action || f.from || f.to) ? `<button type="button" class="btn btn-sm btn-light" id="btn-admin-audit-reset">Đặt lại</button>` : ""}
+      </form>
+      <div class="backlog-table-wrap">
+        <table class="backlog-table">
+          <thead><tr><th>Thời gian</th><th>Hành động</th><th>Người thực hiện</th><th>Đối tượng</th><th>IP</th><th>Chi tiết</th></tr></thead>
+          <tbody>
+            ${audits.length ? audits.map(a => `<tr>
+              <td class="text-nowrap">${formatDateTime(a.createdAt)}</td>
+              <td><strong>${esc(a.action)}</strong></td>
+              <td>${esc(a.actorEmail || "Hệ thống")}</td>
+              <td>${esc(a.targetEntity || "—")}${a.targetEntityId ? `<div class="small text-muted text-truncate" style="max-width:140px">${esc(a.targetEntityId)}</div>` : ""}</td>
+              <td class="small text-muted">${esc(a.ipAddress || "—")}</td>
+              <td><button type="button" class="btn btn-sm btn-light py-0 px-2" data-admin-audit-detail="${a.id}" data-audit-source="list">Xem</button></td>
+            </tr>`).join("") : `<tr><td colspan="6" class="text-center text-muted py-4">Không có bản ghi nhật ký nào phù hợp.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+      ${renderAdminPager(meta, "data-admin-page-audits")}
+    </section>`;
+  }
+
   function renderAdmin() {
     if (state.user?.systemRole !== "SystemAdmin") {
       return `<div class="panel p-5 text-center text-muted">Trang này chỉ dành cho System Admin.</div>`;
     }
     const d = state.adminData?.dashboard;
-    const users = state.adminData?.users || [];
-    const audits = state.adminData?.audits || [];
+    const tab = state.adminUi.activeTab || "overview";
 
-    return `${pageHeading("QUẢN TRỊ HỆ THỐNG", "System Admin Console", "Giám sát toàn nền tảng, khóa/mở tài khoản tức thì (ForceLogout) và tra cứu Audit Log.")}
+    const headingByTab = {
+      overview: ["QUẢN TRỊ HỆ THỐNG", "Tổng quan Hệ thống", "Giám sát tăng trưởng người dùng, Teams/Workspaces, dự án, kết nối Realtime và dung lượng lưu trữ."],
+      users: ["QUẢN TRỊ TÀI KHOẢN · UC-40", "Quản lý Tài khoản", "Tra cứu, kích hoạt, khóa/mở khóa (ForceLogout) và cấp/hạ quyền SystemAdmin (BR-ADMIN-01)."],
+      workspaces: ["QUẢN TRỊ WORKSPACES · UC-43", "Quản lý Workspaces", "Giám sát toàn bộ Teams trên hệ thống, xem thành viên/dự án, chuyển Owner khẩn cấp, xóa mềm và khôi phục."],
+      audits: ["BẢO MẬT & KIỂM TOÁN · UC-42", "Nhật ký Hệ thống", "Tra cứu toàn bộ sự kiện bảo mật và hành động quản trị cấp hệ thống theo thời gian & địa chỉ IP."]
+    };
+    const [eyebrow, title, subtitle] = headingByTab[tab] || headingByTab.overview;
+
+    const kpiGrid = tab === "overview" ? `
       <div class="stats-grid">
-        <article class="stat-card"><div class="stat-top"><span>Người dùng</span><span class="stat-icon violet"><i class="bi bi-people"></i></span></div><div class="stat-value">${d?.totalUsers || 0}<span class="stat-change">${d?.activeUsers || 0} Active</span></div><div class="stat-foot">${d?.suspendedUsers || 0} bị khóa · ${d?.pendingUsers || 0} chờ xác thực</div></article>
-        <article class="stat-card"><div class="stat-top"><span>Workspaces / Dự án</span><span class="stat-icon blue"><i class="bi bi-building"></i></span></div><div class="stat-value">${d?.totalWorkspaces || 0} / ${d?.totalProjects || 0}</div><div class="stat-foot">${d?.archivedProjects || 0} dự án Archived</div></article>
-        <article class="stat-card"><div class="stat-top"><span>Công việc / TimeLogs</span><span class="stat-icon green"><i class="bi bi-check2-all"></i></span></div><div class="stat-value">${d?.totalTasks || 0}</div><div class="stat-foot">${d?.totalTimeLogs || 0} nhật ký thời gian</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Người dùng</span><span class="stat-icon violet"><i class="bi bi-people"></i></span></div><div class="stat-value">${d?.totalUsers || 0}<span class="stat-change">+${d?.newUsersLast7Days || 0} / 7 ngày</span></div><div class="stat-foot">${d?.activeUsers || 0} Active · ${d?.suspendedUsers || 0} khóa · ${d?.totalSystemAdmins || 0} Admin</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Workspaces / Dự án</span><span class="stat-icon blue"><i class="bi bi-building"></i></span></div><div class="stat-value">${d?.totalWorkspaces || 0} / ${d?.totalProjects || 0}</div><div class="stat-foot">${d?.deletedWorkspaces || 0} Team xóa mềm · ${d?.archivedProjects || 0} Dự án Archived</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Công việc / TimeLogs</span><span class="stat-icon green"><i class="bi bi-check2-all"></i></span></div><div class="stat-value">${d?.totalTasks || 0}<span class="stat-change">+${d?.tasksCompletedLast7Days || 0} Done</span></div><div class="stat-foot">${d?.totalTimeLogs || 0} nhật ký giờ làm (7 ngày qua)</div></article>
         <article class="stat-card"><div class="stat-top"><span>Realtime / Lưu trữ</span><span class="stat-icon orange"><i class="bi bi-hdd"></i></span></div><div class="stat-value">${d?.activeRealtimeConnections || 0}</div><div class="stat-foot">${((d?.totalStorageBytes || 0) / 1024).toFixed(1)} KB tệp đính kèm</div></article>
+      </div>` : "";
+
+    let tabBody = "";
+    if (tab === "users") tabBody = renderAdminUsersTab();
+    else if (tab === "workspaces") tabBody = renderAdminWorkspacesTab();
+    else if (tab === "audits") tabBody = renderAdminAuditsTab();
+    else tabBody = renderAdminOverviewTab(d);
+
+    return `${pageHeading(
+        eyebrow,
+        title,
+        subtitle,
+        `<button type="button" class="btn btn-light" id="btn-admin-refresh"><i class="bi bi-arrow-clockwise me-1"></i>Làm mới</button>`
+      )}
+      ${kpiGrid}
+      ${tabBody}`;
+  }
+
+  async function openAdminUserDetail(userId) {
+    try {
+      const res = await api.get(`/admin/users/${userId}`);
+      const u = res.data;
+      document.getElementById("admin-detail-content").innerHTML = `
+        <div class="modal-header border-bottom">
+          <div>
+            <span class="eyebrow">CHI TIẾT TÀI KHOẢN · UC-40</span>
+            <h2 class="modal-title">${esc(u.fullName)}</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body small">
+          <div class="detail-section">
+            <h6>Thông tin tài khoản</h6>
+            <div class="d-grid gap-2">
+              <div class="d-flex justify-content-between"><span class="text-muted">Email:</span><strong>${esc(u.email)}</strong></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Chức danh / Múi giờ:</span><span>${esc(u.jobTitle || "—")} · ${esc(u.timeZone)}</span></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Vai trò hệ thống:</span><span>${u.systemRole === "SystemAdmin" ? `<span class="badge-sysadmin"><i class="bi bi-shield-lock-fill"></i>SystemAdmin</span>` : "User"}</span></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Trạng thái:</span><span class="status-pill ${esc(u.status)}">${esc(u.status)}</span></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Phiên đăng nhập đang mở / Công việc được giao:</span><strong>${u.activeSessionCount} phiên · ${u.assignedTaskCount} việc</strong></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Ngày tạo / Đăng nhập cuối:</span><span>${formatDateTime(u.createdAt)} · ${u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Chưa đăng nhập"}</span></div>
+            </div>
+          </div>
+          <div class="detail-section mb-0">
+            <h6>Teams / Workspaces đang tham gia (${u.workspaces.length})</h6>
+            ${u.workspaces.length ? u.workspaces.map(w => `
+              <div class="d-flex align-items-center justify-content-between py-2 border-bottom">
+                <div><strong>${esc(w.workspaceName)}</strong> ${w.isWorkspaceDeleted ? `<span class="status-pill Deleted ms-1">Đã xóa mềm</span>` : ""}</div>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="badge-role">${esc(w.role)}</span>
+                  <span class="text-muted">${formatDateTime(w.joinedAt)}</span>
+                </div>
+              </div>`).join("") : `<div class="text-muted">Chưa tham gia Team nào.</div>`}
+          </div>
+        </div>`;
+      modals.adminDetail.show();
+    } catch (err) { handleError(err); }
+  }
+
+  async function openAdminWorkspaceDetail(workspaceId) {
+    try {
+      const res = await api.get(`/admin/workspaces/${workspaceId}`);
+      const w = res.data;
+      const eligibleNewOwners = (w.members || []).filter(m => m.userId !== w.ownerId && m.userStatus === "Active");
+      document.getElementById("admin-detail-content").innerHTML = `
+        <div class="modal-header border-bottom">
+          <div>
+            <span class="eyebrow">QUẢN TRỊ TEAM / WORKSPACE · UC-43</span>
+            <h2 class="modal-title">${esc(w.name)} ${w.isDeleted ? `<span class="status-pill Deleted ms-2">Đã xóa mềm</span>` : `<span class="status-pill Active ms-2">Đang hoạt động</span>`}</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body small">
+          <div class="detail-section">
+            <h6>Thông tin chung</h6>
+            <div class="d-grid gap-1">
+              <div class="d-flex justify-content-between"><span class="text-muted">Slug:</span><code>/${esc(w.slug)}</code></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Chủ sở hữu (Owner):</span><strong>${esc(w.ownerName)} (${esc(w.ownerEmail)})</strong></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Ngày tạo:</span><span>${formatDateTime(w.createdAt)}</span></div>
+              ${w.deletedAt ? `<div class="d-flex justify-content-between"><span class="text-muted">Thời điểm xóa mềm:</span><span class="text-danger">${formatDateTime(w.deletedAt)}</span></div>` : ""}
+              ${w.description ? `<div class="mt-2 pt-2 border-top text-muted">${esc(w.description)}</div>` : ""}
+            </div>
+          </div>
+
+          ${!w.isDeleted ? `<div class="detail-section border-warning">
+            <h6><i class="bi bi-arrow-left-right me-1"></i>Chuyển quyền Chủ sở hữu (Owner) khẩn cấp</h6>
+            ${eligibleNewOwners.length ? `<form id="admin-transfer-owner-form" data-ws-id="${esc(w.id)}" class="d-grid gap-2">
+              <select class="form-select form-select-sm" id="admin-new-owner-select" required>
+                <option value="">-- Chọn thành viên Active nhận quyền Owner --</option>
+                ${eligibleNewOwners.map(m => `<option value="${esc(m.userId)}">${esc(m.fullName)} (${esc(m.email)}) · hiện là ${esc(m.role)}</option>`).join("")}
+              </select>
+              <div class="d-flex gap-2">
+                <input class="form-control form-control-sm" id="admin-transfer-reason" maxlength="500" placeholder="Lý do chuyển quyền (tùy chọn)...">
+                <button type="submit" class="btn btn-sm btn-warning text-nowrap">Chuyển Owner</button>
+              </div>
+            </form>` : `<div class="text-muted">Cần ít nhất 1 thành viên Active khác trong Team để thực hiện chuyển quyền Owner.</div>`}
+          </div>` : ""}
+
+          <div class="detail-section">
+            <h6>Thành viên Team (${w.members.length})</h6>
+            ${w.members.length ? w.members.map(m => `
+              <div class="d-flex align-items-center justify-content-between py-1 border-bottom">
+                <div><strong>${esc(m.fullName)}</strong> <span class="text-muted">(${esc(m.email)})</span></div>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="badge-role">${esc(m.role)}</span>
+                  <span class="status-pill ${esc(m.userStatus)}">${esc(m.userStatus)}</span>
+                </div>
+              </div>`).join("") : `<div class="text-muted">Chưa có thành viên hoạt động.</div>`}
+          </div>
+
+          <div class="detail-section mb-0">
+            <h6>Dự án thuộc Team (${w.projects.length})</h6>
+            ${w.projects.length ? w.projects.map(p => `
+              <div class="d-flex align-items-center justify-content-between py-1 border-bottom">
+                <div><strong>${esc(p.name)}</strong> <code>${esc(p.projectKey)}</code> <span class="text-muted">(${p.memberCount} TV · ${p.taskCount} việc)</span></div>
+                <div class="d-flex align-items-center gap-1">
+                  <span class="status-pill ${p.isDeleted ? "Deleted" : esc(p.status)}">${p.isDeleted ? "Đã xóa" : esc(p.status)}</span>
+                </div>
+              </div>`).join("") : `<div class="text-muted">Team chưa có dự án nào.</div>`}
+          </div>
+        </div>`;
+      modals.adminDetail.show();
+    } catch (err) { handleError(err); }
+  }
+
+  function openAdminAuditDetail(auditId, source) {
+    const pool = source === "recent" ? (state.adminData?.recentAudits || []) : (state.adminData?.audits || []);
+    const a = pool.find(x => String(x.id) === String(auditId));
+    if (!a) return;
+    let formattedMeta = "Không có dữ liệu chi tiết.";
+    if (a.metadataJson) {
+      try { formattedMeta = JSON.stringify(JSON.parse(a.metadataJson), null, 2); }
+      catch { formattedMeta = a.metadataJson; }
+    }
+    document.getElementById("admin-detail-content").innerHTML = `
+      <div class="modal-header border-bottom">
+        <div>
+          <span class="eyebrow">NHẬT KÝ HỆ THỐNG #${esc(a.id)} · UC-42</span>
+          <h2 class="modal-title">${esc(a.action)}</h2>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
       </div>
-      <div class="report-grid">
-        <section class="panel">
-          <div class="panel-header"><div><h2 class="panel-title">Quản lý tài khoản</h2><p class="panel-subtitle">Khóa tài khoản sẽ thu hồi Refresh Token &amp; ngắt phiên SignalR ngay lập tức</p></div></div>
-          <div class="backlog-table-wrap">
-            <table class="backlog-table">
-              <thead><tr><th>Người dùng</th><th>Vai trò</th><th>Trạng thái</th><th>Hành động</th></tr></thead>
-              <tbody>
-                ${users.map(u => `<tr>
-                  <td><strong>${esc(u.fullName)}</strong><div class="small text-muted">${esc(u.email)}</div></td>
-                  <td>${esc(u.systemRole)}</td>
-                  <td><span class="status-pill ${esc(u.status)}">${esc(u.status)}</span></td>
-                  <td>${u.id !== state.user.id
-                    ? (u.status === "Suspended"
-                      ? `<button class="btn btn-sm btn-outline-success" data-admin-user-status="${esc(u.id)}" data-next-status="Active">Mở khóa</button>`
-                      : `<button class="btn btn-sm btn-outline-danger" data-admin-user-status="${esc(u.id)}" data-next-status="Suspended">Khóa</button>`)
-                    : `<span class="small text-muted">Hiện tại</span>`}</td>
-                </tr>`).join("")}
-              </tbody>
-            </table>
+      <div class="modal-body small">
+        <div class="detail-section">
+          <h6>Thông tin sự kiện</h6>
+          <div class="d-grid gap-1">
+            <div class="d-flex justify-content-between"><span class="text-muted">Thời gian:</span><strong>${formatDateTime(a.createdAt)}</strong></div>
+            <div class="d-flex justify-content-between"><span class="text-muted">Người thực hiện:</span><strong>${esc(a.actorEmail || "Hệ thống")}</strong></div>
+            <div class="d-flex justify-content-between"><span class="text-muted">Đối tượng:</span><span>${esc(a.targetEntity || "—")} ${a.targetEntityId ? `(${esc(a.targetEntityId)})` : ""}</span></div>
+            <div class="d-flex justify-content-between"><span class="text-muted">Địa chỉ IP:</span><code>${esc(a.ipAddress || "—")}</code></div>
+            <div class="d-flex justify-content-between"><span class="text-muted">User-Agent:</span><span class="text-muted text-end" style="max-width:420px;word-break:break-word">${esc(a.userAgent || "—")}</span></div>
           </div>
-        </section>
-        <section class="panel">
-          <div class="panel-header"><div><h2 class="panel-title">System Audit Logs</h2><p class="panel-subtitle">25 sự kiện bảo mật &amp; quản trị gần nhất</p></div></div>
-          <div class="backlog-table-wrap">
-            <table class="backlog-table">
-              <thead><tr><th>Hành động</th><th>Người thực hiện</th><th>Thời gian</th></tr></thead>
-              <tbody>
-                ${audits.map(a => `<tr>
-                  <td><strong>${esc(a.action)}</strong><div class="small text-muted">${esc(a.targetEntity || "")}</div></td>
-                  <td>${esc(a.actorEmail || "—")}</td>
-                  <td>${formatDateTime(a.createdAt)}</td>
-                </tr>`).join("")}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        </div>
+        <div class="detail-section mb-0">
+          <h6>Metadata JSON</h6>
+          <pre class="admin-meta-pre">${esc(formattedMeta)}</pre>
+        </div>
       </div>`;
+    modals.adminDetail.show();
   }
 
   function render() {
+    const isSysAdmin = state.user?.systemRole === "SystemAdmin";
+    if (isSysAdmin) {
+      state.activeView = "admin";
+      document.getElementById("view-content").innerHTML = renderAdmin();
+      const adminTabTitles = {
+        overview: "Tổng quan hệ thống",
+        users: "Quản lý tài khoản",
+        workspaces: "Quản lý Workspaces",
+        audits: "Nhật ký hệ thống"
+      };
+      const d = state.adminData?.dashboard;
+      document.getElementById("breadcrumb-workspace").textContent = "Aligno Admin";
+      document.getElementById("breadcrumb-current").textContent = adminTabTitles[state.adminUi.activeTab] || "Quản trị hệ thống";
+      const uCountEl = document.getElementById("admin-nav-users-count");
+      const wCountEl = document.getElementById("admin-nav-ws-count");
+      if (uCountEl && d) uCountEl.textContent = d.totalUsers || 0;
+      if (wCountEl && d) wCountEl.textContent = (d.totalWorkspaces || 0) + (d.deletedWorkspaces || 0);
+      document.querySelectorAll("#admin-side-nav .nav-link").forEach(link => {
+        link.classList.toggle("active", link.dataset.adminTab === state.adminUi.activeTab);
+      });
+      return;
+    }
+
     const renderers = {
       overview: renderOverview,
       board: renderBoard,
@@ -1687,7 +2138,7 @@
     };
     document.getElementById("view-content").innerHTML = (renderers[state.activeView] || renderOverview)();
     document.getElementById("breadcrumb-current").textContent = viewTitles[state.activeView] || "Tổng quan";
-    document.querySelectorAll(".side-nav .nav-link").forEach(link => {
+    document.querySelectorAll("#user-side-nav .nav-link").forEach(link => {
       link.classList.toggle("active", link.dataset.view === state.activeView);
     });
     if (state.activeView === "board" && state.highlightTaskId) {
@@ -3029,14 +3480,133 @@
         return;
       }
 
+      // System Admin Console Actions (UC-40..UC-43)
+      const adminTabBtn = e.target.closest("[data-admin-tab]");
+      if (adminTabBtn) {
+        state.adminUi.activeTab = adminTabBtn.dataset.adminTab;
+        document.getElementById("sidebar").classList.remove("open");
+        document.getElementById("sidebar-backdrop").classList.remove("visible");
+        await loadAdminData();
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
+      if (e.target.closest("#btn-admin-refresh")) {
+        await loadAdminData();
+        render();
+        showToast("Đã làm mới dữ liệu quản trị hệ thống.");
+        return;
+      }
+
+      const adminUserDetailBtn = e.target.closest("[data-admin-user-detail]");
+      if (adminUserDetailBtn) {
+        await openAdminUserDetail(adminUserDetailBtn.dataset.adminUserDetail);
+        return;
+      }
+
       const adminStatusBtn = e.target.closest("[data-admin-user-status]");
       if (adminStatusBtn) {
+        const nextStatus = adminStatusBtn.dataset.nextStatus;
+        let reason = null;
+        if (nextStatus === "Suspended") {
+          const email = adminStatusBtn.dataset.userEmail || "";
+          const input = window.prompt(`Nhập lý do khóa tài khoản ${email} (để trống nếu mặc định, bấm Hủy để thôi):`, "Vi phạm quy định hệ thống");
+          if (input === null) return;
+          reason = input.trim() || null;
+        }
         try {
-          await api.patch(`/admin/users/${adminStatusBtn.dataset.adminUserStatus}/status`, { status: adminStatusBtn.dataset.nextStatus });
-          showToast("Đã cập nhật trạng thái tài khoản.");
-          await loadCurrentViewData();
+          await api.patch(`/admin/users/${adminStatusBtn.dataset.adminUserStatus}/status`, { status: nextStatus, reason });
+          showToast(nextStatus === "Suspended" ? "Đã khóa tài khoản & ngắt phiên đăng nhập tức thì." : "Đã kích hoạt / mở khóa tài khoản.");
+          await loadAdminData();
           render();
         } catch (err) { handleError(err); }
+        return;
+      }
+
+      const adminRoleBtn = e.target.closest("[data-admin-user-role]");
+      if (adminRoleBtn) {
+        const nextRole = adminRoleBtn.dataset.nextRole;
+        const email = adminRoleBtn.dataset.userEmail || "";
+        const msg = nextRole === "SystemAdmin"
+          ? `Cấp quyền Quản trị viên Hệ thống (SystemAdmin) cho ${email}?`
+          : `Hạ quyền SystemAdmin của ${email} xuống tài khoản User thường?`;
+        if (!window.confirm(msg)) return;
+        try {
+          await api.patch(`/admin/users/${adminRoleBtn.dataset.adminUserRole}/role`, { systemRole: nextRole });
+          showToast(nextRole === "SystemAdmin" ? `Đã cấp quyền SystemAdmin cho ${email}.` : `Đã hạ quyền ${email} xuống User.`);
+          await loadAdminData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const adminWsDetailBtn = e.target.closest("[data-admin-ws-detail]");
+      if (adminWsDetailBtn) {
+        await openAdminWorkspaceDetail(adminWsDetailBtn.dataset.adminWsDetail);
+        return;
+      }
+
+      const adminWsDeleteBtn = e.target.closest("[data-admin-ws-delete]");
+      if (adminWsDeleteBtn) {
+        const wsName = adminWsDeleteBtn.dataset.wsName || "";
+        const input = window.prompt(`Xóa mềm Team "${wsName}"? Nhập lý do (tùy chọn, bấm Hủy để thôi):`, "");
+        if (input === null) return;
+        try {
+          await api.delete(`/admin/workspaces/${adminWsDeleteBtn.dataset.adminWsDelete}`, { reason: input.trim() || null });
+          showToast(`Đã xóa mềm Team "${wsName}".`);
+          await loadAdminData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const adminWsRestoreBtn = e.target.closest("[data-admin-ws-restore]");
+      if (adminWsRestoreBtn) {
+        const wsName = adminWsRestoreBtn.dataset.wsName || "";
+        try {
+          await api.post(`/admin/workspaces/${adminWsRestoreBtn.dataset.adminWsRestore}/restore`);
+          showToast(`Đã khôi phục Team "${wsName}" thành công!`);
+          await loadAdminData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const adminAuditDetailBtn = e.target.closest("[data-admin-audit-detail]");
+      if (adminAuditDetailBtn) {
+        openAdminAuditDetail(adminAuditDetailBtn.dataset.adminAuditDetail, adminAuditDetailBtn.dataset.auditSource);
+        return;
+      }
+
+      const adminPageUsersBtn = e.target.closest("[data-admin-page-users]");
+      if (adminPageUsersBtn) {
+        state.adminUi.users.page = Number(adminPageUsersBtn.dataset.adminPageUsers) || 1;
+        await loadAdminData();
+        render();
+        return;
+      }
+
+      const adminPageWsBtn = e.target.closest("[data-admin-page-ws]");
+      if (adminPageWsBtn) {
+        state.adminUi.workspaces.page = Number(adminPageWsBtn.dataset.adminPageWs) || 1;
+        await loadAdminData();
+        render();
+        return;
+      }
+
+      const adminPageAuditsBtn = e.target.closest("[data-admin-page-audits]");
+      if (adminPageAuditsBtn) {
+        state.adminUi.audits.page = Number(adminPageAuditsBtn.dataset.adminPageAudits) || 1;
+        await loadAdminData();
+        render();
+        return;
+      }
+
+      if (e.target.closest("#btn-admin-audit-reset")) {
+        state.adminUi.audits = { action: "", from: "", to: "", page: 1 };
+        await loadAdminData();
+        render();
         return;
       }
 
@@ -3289,6 +3859,30 @@
 
       if (e.target.id === "mytasks-filter-project") {
         state.myTasksProjectFilter = e.target.value;
+        render();
+        return;
+      }
+
+      if (e.target.id === "admin-user-status-filter") {
+        state.adminUi.users.status = e.target.value;
+        state.adminUi.users.page = 1;
+        await loadAdminData();
+        render();
+        return;
+      }
+
+      if (e.target.id === "admin-user-role-filter") {
+        state.adminUi.users.role = e.target.value;
+        state.adminUi.users.page = 1;
+        await loadAdminData();
+        render();
+        return;
+      }
+
+      if (e.target.id === "admin-ws-status-filter") {
+        state.adminUi.workspaces.status = e.target.value;
+        state.adminUi.workspaces.page = 1;
+        await loadAdminData();
         render();
         return;
       }
@@ -3572,6 +4166,40 @@
         } finally {
           if (submitBtn) submitBtn.disabled = false;
         }
+      } else if (e.target.id === "admin-user-search-form") {
+        e.preventDefault();
+        state.adminUi.users.search = document.getElementById("admin-user-search-input")?.value || "";
+        state.adminUi.users.page = 1;
+        await loadAdminData();
+        render();
+      } else if (e.target.id === "admin-ws-search-form") {
+        e.preventDefault();
+        state.adminUi.workspaces.search = document.getElementById("admin-ws-search-input")?.value || "";
+        state.adminUi.workspaces.page = 1;
+        await loadAdminData();
+        render();
+      } else if (e.target.id === "admin-audit-filter-form") {
+        e.preventDefault();
+        state.adminUi.audits.action = document.getElementById("admin-audit-action-input")?.value || "";
+        state.adminUi.audits.from = document.getElementById("admin-audit-from")?.value || "";
+        state.adminUi.audits.to = document.getElementById("admin-audit-to")?.value || "";
+        state.adminUi.audits.page = 1;
+        await loadAdminData();
+        render();
+      } else if (e.target.id === "admin-transfer-owner-form") {
+        e.preventDefault();
+        const wsId = e.target.dataset.wsId;
+        const newOwnerUserId = document.getElementById("admin-new-owner-select")?.value;
+        const reason = document.getElementById("admin-transfer-reason")?.value.trim() || null;
+        if (!newOwnerUserId) return;
+        if (!window.confirm("Xác nhận chuyển quyền Chủ sở hữu (Workspace Owner) cho thành viên đã chọn?")) return;
+        try {
+          await api.post(`/admin/workspaces/${wsId}/transfer-ownership`, { newOwnerUserId, reason });
+          showToast("Đã chuyển quyền Chủ sở hữu Workspace thành công!");
+          await openAdminWorkspaceDetail(wsId);
+          await loadAdminData();
+          render();
+        } catch (err) { handleError(err); }
       }
     });
 
@@ -3661,7 +4289,8 @@
     account: bootstrap.Modal.getOrCreateInstance(document.getElementById("account-modal")),
     createWorkspace: bootstrap.Modal.getOrCreateInstance(document.getElementById("create-workspace-modal")),
     workspace: bootstrap.Modal.getOrCreateInstance(document.getElementById("workspace-modal")),
-    inviteDecision: bootstrap.Modal.getOrCreateInstance(document.getElementById("invite-decision-modal"))
+    inviteDecision: bootstrap.Modal.getOrCreateInstance(document.getElementById("invite-decision-modal")),
+    adminDetail: bootstrap.Modal.getOrCreateInstance(document.getElementById("admin-detail-modal"))
   };
 
   wireRealtimeListeners();

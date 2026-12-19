@@ -814,3 +814,100 @@ body { background: var(--canvas); }
 .auth-tab.active { color: var(--primary); }
 .auth-recovery-icon, .badge-role { background: #fff0e9; color: var(--primary); }
 .form-control:focus, .form-select:focus { border-color: #e7a294; box-shadow: 0 0 0 .2rem rgba(229,107,85,.14); }
+
+/* === System Admin Console === */
+#app-shell.admin-portal-mode .user-only-chrome {
+  display: none !important;
+}
+#app-shell:not(.admin-portal-mode) .admin-only-chrome {
+  display: none !important;
+}
+.admin-portal-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #fff0e9, #ffe4d8);
+  border: 1px solid #f2c4b9;
+  color: var(--primary-dark);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .6px;
+}
+.admin-portal-banner i { font-size: 14px; }
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.admin-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: #5d6278;
+  font-size: 13px;
+  font-weight: 700;
+  transition: .15s ease;
+}
+.admin-tab-btn:hover {
+  border-color: #e7a294;
+  color: var(--primary);
+}
+.admin-tab-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(229, 107, 85, .2);
+}
+.admin-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: #fcfaf7;
+}
+.admin-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--line);
+  background: #fcfaf7;
+  font-size: 12px;
+  color: var(--muted);
+}
+.badge-sysadmin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fff0e9;
+  color: var(--primary-dark);
+  border: 1px solid #f2c4b9;
+  font-size: 11px;
+  font-weight: 700;
+}
+.status-pill.PendingVerification { background: #fff3df; color: #c25e00; }
+.status-pill.Deleted { background: #fee2e2; color: #b91c1c; }
+.admin-meta-pre {
+  background: #1e2235;
+  color: #e9ecf5;
+  border-radius: 9px;
+  padding: 12px 14px;
+  font-size: 12px;
+  max-height: 280px;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

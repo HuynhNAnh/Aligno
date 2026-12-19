@@ -15,6 +15,8 @@ services:
         value: "false"
       - key: Features__EnableApiDocs
         value: "true"
+      - key: AdminBootstrap__Enabled
+        value: "true"
       - key: Jwt__SigningKey
         generateValue: true
       - key: ConnectionStrings__DefaultConnection

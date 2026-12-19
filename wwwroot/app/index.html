@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="/css/site.css?v=20261219e" rel="stylesheet">
+  <link href="/css/site.css?v=20261219h" rel="stylesheet">
 </head>
 <body>
   <!-- Auth Overlay (Login / Register / Forgot Password — Real Account Flow) -->
@@ -125,26 +125,38 @@
         <span>aligno<span class="brand-period">.</span></span>
       </a>
 
-      <div class="workspace-switcher-wrap">
+      <div class="workspace-switcher-wrap user-only-chrome">
         <select id="workspace-select" class="form-select form-select-sm workspace-select" aria-label="Chọn Team / Workspace"></select>
         <button class="icon-button" id="btn-new-workspace" title="Tạo Team mới" aria-label="Tạo Team mới"><i class="bi bi-plus-lg"></i></button>
       </div>
 
-      <div class="sidebar-label">KHÔNG GIAN LÀM VIỆC</div>
-      <nav class="side-nav" aria-label="Điều hướng chính">
+      <div class="admin-portal-banner admin-only-chrome">
+        <i class="bi bi-shield-lock-fill"></i>
+        <span>SYSTEM ADMIN PORTAL</span>
+      </div>
+
+      <div class="sidebar-label admin-only-chrome">QUẢN TRỊ HỆ THỐNG</div>
+      <nav class="side-nav admin-only-chrome" id="admin-side-nav" aria-label="Điều hướng Quản trị Hệ thống">
+        <button class="nav-link active" data-admin-tab="overview"><i class="bi bi-speedometer2"></i><span>Tổng quan hệ thống</span></button>
+        <button class="nav-link" data-admin-tab="users"><i class="bi bi-people-fill"></i><span>Quản lý tài khoản</span><span class="nav-count" id="admin-nav-users-count">0</span></button>
+        <button class="nav-link" data-admin-tab="workspaces"><i class="bi bi-buildings"></i><span>Quản lý Workspaces</span><span class="nav-count" id="admin-nav-ws-count">0</span></button>
+        <button class="nav-link" data-admin-tab="audits"><i class="bi bi-journal-text"></i><span>Nhật ký hệ thống</span></button>
+      </nav>
+
+      <div class="sidebar-label user-only-chrome">KHÔNG GIAN LÀM VIỆC</div>
+      <nav class="side-nav user-only-chrome" id="user-side-nav" aria-label="Điều hướng chính">
         <button class="nav-link active" data-view="overview"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></button>
         <button class="nav-link" data-view="my-tasks"><i class="bi bi-check2-square"></i><span>Việc của tôi</span><span class="nav-count" id="my-task-count">0</span></button>
         <button class="nav-link" data-view="board"><i class="bi bi-kanban"></i><span>Bảng công việc</span></button>
         <button class="nav-link" data-view="reports"><i class="bi bi-bar-chart-line"></i><span>Báo cáo</span></button>
         <button class="nav-link" data-view="settings"><i class="bi bi-gear"></i><span>Cài đặt dự án</span></button>
-        <button class="nav-link d-none" id="nav-admin" data-view="admin"><i class="bi bi-shield-lock"></i><span>Quản trị hệ thống</span></button>
       </nav>
 
-      <div class="sidebar-label projects-label">
+      <div class="sidebar-label projects-label user-only-chrome">
         DỰ ÁN CỦA BẠN
         <button class="icon-button" id="btn-new-project" aria-label="Thêm dự án" title="Tạo dự án mới"><i class="bi bi-plus-lg"></i></button>
       </div>
-      <div id="sidebar-projects" class="sidebar-projects-list"></div>
+      <div id="sidebar-projects" class="sidebar-projects-list user-only-chrome"></div>
 
       <div class="sidebar-bottom">
         <div class="upgrade-card role-info-card py-2 px-3">
@@ -152,7 +164,8 @@
             <span class="badge-role" id="current-role-badge">Thành viên</span>
             <span class="realtime-dot" id="realtime-status" title="Trạng thái đồng bộ trực tuyến"><i class="bi bi-broadcast"></i> Live</span>
           </div>
-          <div class="d-grid gap-1">
+          <div class="small text-muted admin-only-chrome">Toàn quyền quản lý người dùng, Workspaces &amp; nhật ký bảo mật.</div>
+          <div class="d-grid gap-1 user-only-chrome">
             <button type="button" class="btn btn-sm btn-primary w-100 py-1" id="btn-sidebar-new-team" title="Tạo Team mới">
               <i class="bi bi-plus-lg me-1"></i>Tạo Team mới
             </button>
@@ -180,14 +193,14 @@
         <button class="mobile-menu icon-button" id="mobile-menu" aria-label="Mở menu"><i class="bi bi-list"></i></button>
         <div class="breadcrumbs">
           <span id="breadcrumb-workspace">Aligno</span>
-          <i class="bi bi-chevron-right"></i>
-          <span id="breadcrumb-project">—</span>
+          <i class="bi bi-chevron-right user-only-chrome"></i>
+          <span id="breadcrumb-project" class="user-only-chrome">—</span>
           <i class="bi bi-chevron-right"></i>
           <strong id="breadcrumb-current">Tổng quan</strong>
         </div>
         <div class="topbar-actions">
           <!-- Live Work Timer Pill -->
-          <div id="topbar-timer" class="timer-pill d-none">
+          <div id="topbar-timer" class="timer-pill d-none user-only-chrome">
             <span class="timer-dot"></span>
             <span class="timer-code" id="timer-task-code">ALG-0</span>
             <strong class="timer-clock" id="timer-clock">00:00:00</strong>
@@ -195,17 +208,17 @@
             <button type="button" class="timer-btn timer-stop" id="btn-timer-stop" title="Dừng &amp; lưu TimeLog"><i class="bi bi-stop-fill"></i></button>
           </div>
 
-          <button type="button" class="btn btn-sm btn-light topbar-new-team-btn" id="btn-topbar-new-team" title="Tạo Team / Workspace mới">
+          <button type="button" class="btn btn-sm btn-light topbar-new-team-btn user-only-chrome" id="btn-topbar-new-team" title="Tạo Team / Workspace mới">
             <i class="bi bi-plus-lg"></i><span>Tạo Team</span>
           </button>
 
-          <label class="search-box">
+          <label class="search-box user-only-chrome">
             <i class="bi bi-search"></i>
             <input id="global-search" type="search" placeholder="Tìm kiếm công việc (Enter)..." aria-label="Tìm kiếm công việc">
             <kbd>⌘ K</kbd>
           </label>
 
-          <div class="notif-wrap">
+          <div class="notif-wrap user-only-chrome">
             <button class="icon-button notification-button" id="btn-notifications" aria-label="Thông báo">
               <i class="bi bi-bell"></i>
               <span id="notif-dot" class="d-none"></span>
@@ -484,6 +497,13 @@
     </div>
   </div>
 
+  <!-- System Admin Detail Modal (User / Workspace / Audit Log Metadata) -->
+  <div class="modal fade" id="admin-detail-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content" id="admin-detail-content"></div>
+    </div>
+  </div>
+
   <div class="toast-container position-fixed bottom-0 end-0 p-3">
     <div class="toast align-items-center border-0" id="app-toast" role="status" aria-live="polite" aria-atomic="true">
       <div class="d-flex">
@@ -497,6 +517,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
   <script src="/js/api.js?v=20261219b"></script>
   <script src="/js/realtime.js?v=20261219b"></script>
-  <script src="/js/app.js?v=20261219f"></script>
+  <script src="/js/app.js?v=20261219h"></script>
 </body>
 </html>

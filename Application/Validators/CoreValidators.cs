@@ -1,3 +1,4 @@
+using Aligno.Application.DTOs.Admin;
 using Aligno.Application.DTOs.Auth;
 using Aligno.Application.DTOs.Projects;
 using Aligno.Application.DTOs.Sprints;
@@ -111,5 +112,23 @@ public class UpdateTaskRequestValidator : AbstractValidator<UpdateTaskRequest>
         RuleFor(x => x.DueDate).GreaterThanOrEqualTo(x => x.StartDate!.Value)
             .When(x => x.StartDate.HasValue && x.DueDate.HasValue)
             .WithMessage("Hạn chót công việc phải lớn hơn hoặc bằng ngày bắt đầu (BR-03).");
+    }
+}
+
+public class UpdateUserRoleRequestValidator : AbstractValidator<UpdateUserRoleRequest>
+{
+    public UpdateUserRoleRequestValidator()
+    {
+        RuleFor(x => x.SystemRole).IsInEnum();
+        RuleFor(x => x.Reason).MaximumLength(500);
+    }
+}
+
+public class AdminTransferWorkspaceOwnerRequestValidator : AbstractValidator<AdminTransferWorkspaceOwnerRequest>
+{
+    public AdminTransferWorkspaceOwnerRequestValidator()
+    {
+        RuleFor(x => x.NewOwnerUserId).NotEmpty().WithMessage("Vui lòng chọn thành viên nhận quyền Owner.");
+        RuleFor(x => x.Reason).MaximumLength(500);
     }
 }
