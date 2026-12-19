@@ -1,4 +1,4 @@
-import { state, viewTitles } from "./state.js";
+import { scrollBehavior, state, viewTitles } from "./state.js";
 import { loadCurrentViewData } from "../features/workspace.js";
 import { renderAdmin } from "../admin/admin-portal.js";
 import { renderBacklog, renderBoard, renderMyTasks } from "../views/board.js";
@@ -66,7 +66,7 @@ export function render() {
     const targetId = state.highlightTaskId;
     requestAnimationFrame(() => {
       const card = document.querySelector(`.task-card[data-task-id="${targetId}"]`);
-      if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (card) card.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
     });
     setTimeout(() => {
       if (state.highlightTaskId === targetId) state.highlightTaskId = null;
@@ -81,5 +81,5 @@ export async function setView(view) {
   document.getElementById("sidebar-backdrop").classList.remove("visible");
   await loadCurrentViewData();
   render();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: scrollBehavior() });
 }

@@ -144,7 +144,7 @@ export function renderWorkspaceInvitationsList(invitations) {
       <div><strong>${esc(inv.email)}</strong> · ${esc(inv.workspaceRole)}${inv.projectName ? ` / ${esc(inv.projectName)} (${esc(inv.projectRole)})` : ""}</div>
       <div class="d-flex align-items-center gap-2">
         <span class="status-pill ${esc(inv.status)}">${esc(inv.status)}</span>
-        ${inv.status === "Pending" ? `<button type="button" class="btn btn-sm text-danger p-0 border-0" data-revoke-invite="${esc(inv.id)}" title="Thu hồi"><i class="bi bi-x-circle"></i></button>` : ""}
+        ${inv.status === "Pending" ? `<button type="button" class="btn btn-sm btn-outline-danger py-0" data-revoke-invite="${esc(inv.id)}" data-invite-workspace="${esc(inv.workspaceId)}">Thu hồi</button>` : ""}
       </div>
     </div>`).join("")}
   </div>`;
@@ -202,6 +202,7 @@ export async function openWorkspaceModal() {
 
       ${isAdmin ? `<div class="detail-section">
         <h6>Mời thành viên mới qua Email</h6>
+        <p class="small text-muted mb-2">Email được mời phải có tài khoản Aligno.</p>
         <form id="ws-invite-form" class="d-grid gap-2">
           <div class="row g-2">
             <div class="col-7"><input class="form-control form-control-sm" id="invite-email" type="email" placeholder="email-dong-doi@congty.vn" required></div>

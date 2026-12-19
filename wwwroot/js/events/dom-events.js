@@ -1,4 +1,4 @@
-import { api, currentProject, currentWorkspace, esc, formatMinutes, handleError, modals, priorityLabels, rt, showToast, state } from "../core/state.js";
+import { api, currentProject, currentWorkspace, esc, formatMinutes, handleError, modals, priorityLabels, rt, scrollBehavior, showToast, state } from "../core/state.js";
 import { loadAdminData, openAdminAuditDetail, openAdminProjectDetail, openAdminUserDetail, openAdminWorkspaceDetail } from "../admin/admin-portal.js";
 import { loadCurrentViewData, loadMyTasksCount, loadNotifications, loadProjects, loadWorkspaces, openInviteDecisionModal, renderNotificationsChrome, selectProject, setActiveTimerState, startWorkTimer } from "../features/workspace.js";
 import { loginWithCredentials, logout, setAuthView, showAuthScreen, updateUserChrome } from "../features/auth.js";
@@ -9,6 +9,31 @@ import { renderInvitePreviewCard } from "../views/overview.js";
 
 let draggedTask = null;
 let typingTimeout = null;
+
+function clearPendingInvite(invitationId) {
+  if (state.pendingInviteInfo?.id !== invitationId) return;
+  state.pendingInviteToken = null;
+  state.pendingInviteInfo = null;
+  sessionStorage.removeItem("aligno_pending_invite");
+}
+
+function checkBoardImage(url) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.referrerPolicy = "no-referrer";
+    const timeout = setTimeout(() => {
+      image.onload = image.onerror = null;
+      image.src = "";
+      reject(new Error("Không thể tải ảnh nền. Hãy kiểm tra đường dẫn và thử lại."));
+    }, 12000);
+    image.onload = () => { clearTimeout(timeout); resolve(); };
+    image.onerror = () => {
+      clearTimeout(timeout);
+      reject(new Error("Không thể tải ảnh nền. Hãy dùng liên kết trực tiếp đến hình ảnh."));
+    };
+    image.src = url;
+  });
+}
 
 async function openNotificationTarget(notifItem) {
   const actionUrl = notifItem.dataset.notifAction || "";
@@ -46,6 +71,12 @@ async function openNotificationTarget(notifItem) {
 export function wireDomEvents() {
   window.addEventListener("aligno:auth-expired", () => showAuthScreen("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."));
   window.addEventListener("aligno:force-logout", e => showAuthScreen(e.detail?.reason || "Tài khoản đã bị khóa."));
+  document.addEventListener("error", e => {
+    if (!e.target.classList?.contains("board-background-image")) return;
+    e.target.hidden = true;
+    const warning = e.target.parentElement?.querySelector(".board-background-error");
+    if (warning) warning.hidden = false;
+  }, true);
 
   // Auth tabs (Login / Register) & Forgot Password flow
   document.querySelectorAll("[data-auth-tab]").forEach(btn => {
@@ -436,6 +467,20 @@ export function wireDomEvents() {
       return;
     }
 
+    const dismissInviteBtn = e.target.closest("[data-dismiss-invite-preview]");
+    if (dismissInviteBtn) {
+      clearPendingInvite(dismissInviteBtn.dataset.dismissInvitePreview);
+      if (dismissInviteBtn.closest("#invite-decision-content")) modals.inviteDecision.hide();
+      const card = dismissInviteBtn.closest("[data-invite-preview]");
+      if (card?.closest("#modal-invite-preview")) {
+        const input = document.getElementById("modal-invite-token");
+        if (input) input.value = "";
+      }
+      card?.remove();
+      render();
+      return;
+    }
+
     // Accept / Decline Invitation by ID (Interactive Notifications & Pending Invites)
     const acceptInvIdBtn = e.target.closest("[data-accept-invite-id]");
     if (acceptInvIdBtn) {
@@ -443,6 +488,7 @@ export function wireDomEvents() {
       acceptInvIdBtn.disabled = true;
       try {
         const res = await api.post(`/invitations/by-id/${encodeURIComponent(acceptInvIdBtn.dataset.acceptInviteId)}/accept`);
+        clearPendingInvite(acceptInvIdBtn.dataset.acceptInviteId);
         modals.inviteDecision.hide();
         modals.workspace.hide();
         document.getElementById("notif-popover").classList.add("d-none");
@@ -471,6 +517,9 @@ export function wireDomEvents() {
       declineInvIdBtn.disabled = true;
       try {
         await api.post(`/invitations/by-id/${encodeURIComponent(declineInvIdBtn.dataset.declineInviteId)}/decline`);
+        clearPendingInvite(declineInvIdBtn.dataset.declineInviteId);
+        state.myPendingInvitations = state.myPendingInvitations.filter(inv => inv.id !== declineInvIdBtn.dataset.declineInviteId);
+        declineInvIdBtn.closest("[data-invite-preview]")?.remove();
         modals.inviteDecision.hide();
         showToast("Đã từ chối lời mời.");
         await loadNotifications();
@@ -510,11 +559,15 @@ export function wireDomEvents() {
 
     const declineInvBtn = e.target.closest("[data-decline-invite]");
     if (declineInvBtn) {
+      declineInvBtn.disabled = true;
       try {
         await api.post(`/invitations/${encodeURIComponent(declineInvBtn.dataset.declineInvite)}/decline`);
-        state.pendingInviteToken = null;
-        state.pendingInviteInfo = null;
-        sessionStorage.removeItem("aligno_pending_invite");
+        const inviteId = declineInvBtn.closest("[data-invite-preview]")?.dataset.invitePreview;
+        if (inviteId) {
+          clearPendingInvite(inviteId);
+          state.myPendingInvitations = state.myPendingInvitations.filter(inv => inv.id !== inviteId);
+        }
+        declineInvBtn.closest("[data-invite-preview]")?.remove();
         modals.inviteDecision.hide();
         showToast("Đã từ chối lời mời.");
         await loadNotifications();
@@ -522,7 +575,10 @@ export function wireDomEvents() {
         if (document.getElementById("modal-invite-preview")) {
           document.getElementById("modal-invite-preview").innerHTML = "";
         }
-      } catch (err) { handleError(err); }
+      } catch (err) {
+        declineInvBtn.disabled = false;
+        handleError(err);
+      }
       return;
     }
 
@@ -540,12 +596,30 @@ export function wireDomEvents() {
 
     // Revoke Pending Invitation
     const revokeInvBtn = e.target.closest("[data-revoke-invite]");
-    if (revokeInvBtn && state.activeWorkspaceId) {
+    if (revokeInvBtn) {
+      const workspaceId = revokeInvBtn.dataset.inviteWorkspace || state.activeWorkspaceId;
+      if (!workspaceId) return;
+      revokeInvBtn.disabled = true;
       try {
-        await api.delete(`/workspaces/${state.activeWorkspaceId}/invitations/${revokeInvBtn.dataset.revokeInvite}`);
+        const invitationId = revokeInvBtn.dataset.revokeInvite;
+        const inDecisionModal = !!revokeInvBtn.closest("#invite-decision-content");
+        await api.delete(`/workspaces/${encodeURIComponent(workspaceId)}/invitations/${encodeURIComponent(invitationId)}`);
+        clearPendingInvite(invitationId);
+        document.querySelectorAll("[data-invite-preview]").forEach(card => {
+          if (card.dataset.invitePreview === invitationId) card.remove();
+        });
+        if (inDecisionModal) modals.inviteDecision.hide();
         showToast("Đã thu hồi lời mời.");
-        await openWorkspaceModal();
-      } catch (err) { handleError(err); }
+        render();
+        const box = document.getElementById("ws-invitations-container");
+        if (box && state.activeWorkspaceId === workspaceId) {
+          const res = await api.get(`/workspaces/${encodeURIComponent(workspaceId)}/invitations`);
+          box.innerHTML = renderWorkspaceInvitationsList(res.data || []);
+        }
+      } catch (err) {
+        revokeInvBtn.disabled = false;
+        handleError(err);
+      }
       return;
     }
 
@@ -787,7 +861,7 @@ export function wireDomEvents() {
       document.getElementById("sidebar-backdrop").classList.remove("visible");
       await loadAdminData();
       render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: scrollBehavior() });
       return;
     }
 
@@ -1503,7 +1577,35 @@ export function wireDomEvents() {
   });
 
   document.addEventListener("submit", async e => {
-    if (e.target.id === "task-edit-form") {
+    if (e.target.id === "board-background-form" && state.activeProjectId) {
+      e.preventDefault();
+      const form = e.target;
+      const projectId = state.activeProjectId;
+      const imageUrl = e.submitter?.name === "reset" ? null : form.querySelector("#board-background-url").value.trim() || null;
+      const buttons = form.querySelectorAll("button");
+      buttons.forEach(button => { button.disabled = true; });
+      try {
+        if (imageUrl) {
+          let parsed;
+          try { parsed = new URL(imageUrl); } catch { throw new Error("Vui lòng nhập URL hình ảnh HTTPS hợp lệ."); }
+          if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password || imageUrl.length > 2048) {
+            throw new Error("Vui lòng nhập URL hình ảnh HTTPS hợp lệ (tối đa 2048 ký tự).");
+          }
+          await checkBoardImage(imageUrl);
+        }
+        if (state.activeProjectId !== projectId || state.activeView !== "board") return;
+        const response = await api.put(`/projects/${projectId}/board/background`, { backgroundImageUrl: imageUrl });
+        if (state.activeProjectId === projectId && state.activeView === "board" && state.boardData) {
+          state.boardData.backgroundImageUrl = response.data.backgroundImageUrl;
+          render();
+        }
+        showToast(imageUrl ? "Đã cập nhật ảnh nền chung." : "Đã khôi phục nền mặc định.");
+      } catch (err) {
+        handleError(err);
+      } finally {
+        buttons.forEach(button => { button.disabled = false; });
+      }
+    } else if (e.target.id === "task-edit-form") {
       e.preventDefault();
       const taskId = e.target.dataset.taskId;
       const rv = e.target.dataset.rv || null;
@@ -1684,6 +1786,8 @@ export function wireDomEvents() {
       const ws = currentWorkspace();
       if (!ws) return;
       const selectedPrjId = document.getElementById("invite-project")?.value || null;
+      const out = document.getElementById("invite-result");
+      out.classList.add("d-none");
       try {
         const res = await api.post(`/workspaces/${ws.id}/invitations`, {
           email: document.getElementById("invite-email").value.trim(),
@@ -1691,7 +1795,6 @@ export function wireDomEvents() {
           projectId: selectedPrjId || null,
           projectRole: selectedPrjId ? (document.getElementById("invite-prj-role")?.value || "TeamMember") : null
         });
-        const out = document.getElementById("invite-result");
         if (res.data.status === "Accepted") {
           out.innerHTML = `Đã thêm trực tiếp <strong>${esc(res.data.email)}</strong> vào dự án <strong>${esc(res.data.projectName || "")}</strong>!`;
           if (state.activeProjectId) {

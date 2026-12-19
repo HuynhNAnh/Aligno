@@ -104,6 +104,10 @@ export const modals = {};
 export const timers = { tickHandle: null, realtimeRefresh: null };
 let toastInstance = null;
 
+export function scrollBehavior() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
 export function initToast(el, opts) {
   toastInstance = bootstrap.Toast.getOrCreateInstance(el, opts);
 }

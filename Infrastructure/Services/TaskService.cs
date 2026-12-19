@@ -121,7 +121,8 @@ public class TaskService
             access.EffectiveProjectRole,
             access.Project.Status == ProjectStatus.Archived,
             activeSprintDto,
-            boardColumns);
+            boardColumns,
+            access.Project.BoardBackgroundImageUrl);
     }
 
     public async Task<PagedResult<TaskSummaryDto>> GetProjectTasksAsync(

@@ -17,7 +17,7 @@ export function wireRealtimeListeners() {
   const boardRefreshEvents = [
     "TaskCreated", "TaskUpdated", "TaskMoved", "TaskDeleted",
     "TaskSubmittedForReview", "TaskApproved", "TaskRejected", "TaskReopened",
-    "SprintStarted", "SprintCompleted", "BacklogReordered", "ColumnUpdated",
+    "SprintStarted", "SprintCompleted", "BacklogReordered", "ColumnUpdated", "BoardBackgroundUpdated",
     "CommentAdded", "CommentUpdated", "CommentDeleted", "AttachmentAdded"
   ];
   boardRefreshEvents.forEach(ev => rt.on(ev, () => scheduleRealtimeRefresh()));

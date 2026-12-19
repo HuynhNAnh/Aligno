@@ -45,7 +45,7 @@
     const boardEvents = [
       "TaskCreated", "TaskUpdated", "TaskMoved", "TaskDeleted",
       "TaskSubmittedForReview", "TaskApproved", "TaskRejected", "TaskReopened",
-      "SprintStarted", "SprintCompleted", "BacklogReordered", "ColumnUpdated",
+      "SprintStarted", "SprintCompleted", "BacklogReordered", "ColumnUpdated", "BoardBackgroundUpdated",
       "CommentAdded", "CommentUpdated", "CommentDeleted", "AttachmentAdded",
       "UserPresenceChanged", "UserTyping"
     ];

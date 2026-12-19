@@ -51,6 +51,20 @@ public class ProjectsController : ControllerBase
         return Ok(ApiResponse<ProjectDto>.Ok(result));
     }
 
+    /// <summary>Thay đổi ảnh nền bảng dùng chung; gửi null để khôi phục nền mặc định.</summary>
+    [HttpPut("projects/{projectId:guid}/board/background")]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ApiResponse<object>>> UpdateBoardBackground(
+        Guid projectId, [FromBody] UpdateBoardBackgroundRequest req, CancellationToken ct)
+    {
+        var imageUrl = await _projectService.UpdateBoardBackgroundAsync(_currentUser.RequiredUserId, projectId, req.BackgroundImageUrl, ct);
+        return Ok(ApiResponse<object>.Ok(new { backgroundImageUrl = imageUrl }));
+    }
+
     /// <summary>[UC-13 | PRJ:PM+] Lưu trữ dự án sang chế độ Chỉ đọc (Archived — BR-14)</summary>
     [HttpPost("projects/{projectId:guid}/archive")]
     public async Task<ActionResult<ApiResponse<ProjectDto>>> Archive(Guid projectId, CancellationToken ct)

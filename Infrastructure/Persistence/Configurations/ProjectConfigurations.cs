@@ -20,6 +20,7 @@ public class ProjectConfiguration : IEntityTypeConfiguration<Project>
         builder.Property(p => p.Name).HasMaxLength(150).IsRequired();
         builder.Property(p => p.ProjectKey).HasMaxLength(10).IsRequired();
         builder.Property(p => p.Description).HasMaxLength(2000);
+        builder.Property(p => p.BoardBackgroundImageUrl).HasMaxLength(2048);
         builder.Property(p => p.Visibility).HasConversion<byte>().HasDefaultValue(ProjectVisibility.Private);
         builder.Property(p => p.Status).HasConversion<byte>().HasDefaultValue(ProjectStatus.Active);
         builder.Property(p => p.DefaultSprintDays).HasDefaultValue(14);

@@ -2,6 +2,7 @@ import { api, currentProject, currentProjectRole, currentWorkspace, esc, formatC
 import { loadAdminData } from "../admin/admin-portal.js";
 import { refreshOpenTaskDetail } from "../modals/task-detail.js";
 import { render } from "../core/router.js";
+import { renderInviteActions } from "../views/overview.js";
 
 export async function loadWorkspaces() {
   const res = await api.get("/workspaces");
@@ -203,9 +204,6 @@ export function renderNotificationsChrome() {
 }
 
 export function openInviteDecisionModal(inv, rawToken = null) {
-  const expired = inv.status !== "Pending";
-  const acceptAttr = rawToken ? `data-accept-invite="${esc(rawToken)}"` : `data-accept-invite-id="${esc(inv.id)}"`;
-  const declineAttr = rawToken ? `data-decline-invite="${esc(rawToken)}"` : `data-decline-invite-id="${esc(inv.id)}"`;
   document.getElementById("invite-decision-content").innerHTML = `
     <div class="modal-header border-bottom">
       <div>
@@ -214,20 +212,16 @@ export function openInviteDecisionModal(inv, rawToken = null) {
       </div>
       <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
     </div>
-    <div class="modal-body small">
+    <div class="modal-body small" data-invite-preview="${esc(inv.id)}">
       <div class="d-grid gap-2 mb-3 p-3 rounded border bg-light">
         <div class="d-flex justify-content-between"><span class="text-muted">Người mời:</span><strong>${esc(inv.invitedByName)}</strong></div>
+        <div class="d-flex justify-content-between"><span class="text-muted">Email được mời:</span><strong>${esc(inv.email)}</strong></div>
         <div class="d-flex justify-content-between"><span class="text-muted">Team / Workspace:</span><strong>${esc(inv.workspaceName)}</strong></div>
         <div class="d-flex justify-content-between"><span class="text-muted">Vai trò Team:</span><span>${esc(inv.workspaceRole)}</span></div>
         ${inv.projectName ? `<div class="d-flex justify-content-between"><span class="text-muted">Dự án:</span><strong>${esc(inv.projectName)} (${esc(roleLabels[inv.projectRole] || inv.projectRole)})</strong></div>` : ""}
         <div class="d-flex justify-content-between"><span class="text-muted">Trạng thái:</span><span class="status-pill ${esc(inv.status)}">${esc(inv.status)}</span></div>
       </div>
-      ${!expired
-        ? `<div class="d-flex gap-2">
-             <button type="button" class="btn btn-success flex-fill" ${acceptAttr}><i class="bi bi-check2-circle me-1"></i>Chấp nhận tham gia</button>
-             <button type="button" class="btn btn-outline-danger" ${declineAttr}>Từ chối</button>
-           </div>`
-        : `<div class="alert alert-secondary py-2 px-3 mb-0">Lời mời này đã được xử lý hoặc hết hạn (${esc(inv.status)}).</div>`}
+      ${renderInviteActions(inv, rawToken)}
     </div>`;
   modals.inviteDecision.show();
 }

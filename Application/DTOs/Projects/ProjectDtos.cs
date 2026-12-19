@@ -1,4 +1,5 @@
 using Aligno.Domain.Enums;
+using System.Text.Json.Serialization;
 
 namespace Aligno.Application.DTOs.Projects;
 
@@ -19,6 +20,8 @@ public record UpdateProjectRequest(
     int DefaultSprintDays = 14,
     DateOnly? StartDate = null,
     DateOnly? EndDate = null);
+
+public record UpdateBoardBackgroundRequest([property: JsonRequired] string? BackgroundImageUrl);
 
 public record AddProjectMemberRequest(Guid UserId, ProjectRole Role = ProjectRole.TeamMember);
 public record UpdateProjectMemberRoleRequest(ProjectRole Role);

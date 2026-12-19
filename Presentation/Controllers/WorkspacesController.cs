@@ -96,8 +96,13 @@ public class WorkspacesController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { message = "Đã gỡ thành viên khỏi Workspace." }));
     }
 
-    /// <summary>[UC-09 | WS:Admin+] Gửi lời mời tham gia Workspace/Dự án qua email (hạn 7 ngày, dùng 1 lần — BR-12)</summary>
+    /// <summary>[UC-09 | WS:Admin+] Gửi lời mời cho tài khoản đã đăng ký (hạn 7 ngày, dùng 1 lần — BR-12)</summary>
     [HttpPost("{workspaceId:guid}/invitations")]
+    [ProducesResponseType(typeof(ApiResponse<InvitationDto>), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ApiResponse<InvitationDto>>> CreateInvitation(
         Guid workspaceId, [FromBody] CreateInvitationRequest req, CancellationToken ct)
     {

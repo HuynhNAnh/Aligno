@@ -263,6 +263,25 @@ public class ProjectService
         return await GetProjectDetailAsync(userId, projectId, ct);
     }
 
+    public async Task<string?> UpdateBoardBackgroundAsync(Guid userId, Guid projectId, string? imageUrl, CancellationToken ct = default)
+    {
+        var access = await _permissions.EnsureProjectRoleAsync(userId, projectId, ProjectRole.ProjectManager, requireWrite: true, ct);
+        var url = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
+        if (url is not null &&
+            (url.Length > 2048 || url.Any(char.IsControl) ||
+             !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+             uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(uri.Host) ||
+             !string.IsNullOrEmpty(uri.UserInfo)))
+        {
+            throw new ValidationAppException("Vui lòng nhập URL hình ảnh HTTPS hợp lệ (tối đa 2048 ký tự).");
+        }
+
+        access.Project.BoardBackgroundImageUrl = url;
+        await _db.SaveChangesAsync(ct);
+        await _realtime.SendToProjectAsync(projectId, "BoardBackgroundUpdated", new { projectId }, ct);
+        return url;
+    }
+
     public async Task<ProjectDto> ArchiveProjectAsync(Guid userId, Guid projectId, CancellationToken ct = default)
     {
         var access = await _permissions.EnsureProjectRoleAsync(userId, projectId, ProjectRole.ProjectManager, requireWrite: false, ct);

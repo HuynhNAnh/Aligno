@@ -108,21 +108,32 @@ export function renderEmptyProjectPrompt() {
   </div>`;
 }
 
-export function renderInvitePreviewCard(inv, token) {
-  const expired = inv.status !== "Pending";
+export function renderInviteActions(inv, token) {
+  const pending = inv.status === "Pending";
+  const matches = !!state.user?.email && state.user.email.trim().toLowerCase() === (inv.email || "").trim().toLowerCase();
+  const workspace = state.workspaces.find(ws => ws.id === inv.workspaceId);
+  const canRevoke = workspace && (workspace.currentUserRole === "Owner" || workspace.currentUserRole === "Admin");
   const acceptAttr = token ? `data-accept-invite="${esc(token)}"` : `data-accept-invite-id="${esc(inv.id)}"`;
   const declineAttr = token ? `data-decline-invite="${esc(token)}"` : `data-decline-invite-id="${esc(inv.id)}"`;
-  return `<div class="p-3 rounded border bg-light small">
+  return `${!pending ? `<div class="text-danger mb-2">Lời mời này không còn hiệu lực (${esc(inv.status)}).</div>`
+    : !matches ? `<div class="text-warning mb-2">Lời mời dành cho email khác. Chỉ tài khoản được mời mới có thể chấp nhận hoặc từ chối.</div>` : ""}
+    <div class="d-flex flex-wrap gap-2">
+      ${pending && matches ? `<button type="button" class="btn btn-sm btn-success" ${acceptAttr}><i class="bi bi-check2 me-1"></i>Chấp nhận tham gia</button>
+      <button type="button" class="btn btn-sm btn-outline-danger" ${declineAttr}>Từ chối</button>` : ""}
+      ${pending && canRevoke && !matches ? `<button type="button" class="btn btn-sm btn-outline-danger" data-revoke-invite="${esc(inv.id)}" data-invite-workspace="${esc(inv.workspaceId)}">Thu hồi lời mời</button>` : ""}
+      ${token ? `<button type="button" class="btn btn-sm btn-light" data-dismiss-invite-preview="${esc(inv.id)}">Đóng</button>` : ""}
+    </div>`;
+}
+
+export function renderInvitePreviewCard(inv, token) {
+  return `<div class="p-3 rounded border bg-light small" data-invite-preview="${esc(inv.id)}">
     <div class="d-flex justify-content-between align-items-center mb-2">
       <strong>Lời mời gia nhập: ${esc(inv.workspaceName)}</strong>
       <span class="status-pill ${esc(inv.status)}">${esc(inv.status)}</span>
     </div>
     <div class="text-muted mb-1">Người mời: <strong>${esc(inv.invitedByName)}</strong> · Email được mời: <code>${esc(inv.email)}</code></div>
     <div class="text-muted mb-2">Vai trò Team: <strong>${esc(inv.workspaceRole)}</strong>${inv.projectName ? ` · Dự án: <strong>${esc(inv.projectName)}</strong> (${esc(roleLabels[inv.projectRole] || inv.projectRole)})` : ""}</div>
-    ${!expired ? `<div class="d-flex gap-2">
-      <button type="button" class="btn btn-sm btn-success" ${acceptAttr}><i class="bi bi-check2 me-1"></i>Chấp nhận tham gia</button>
-      <button type="button" class="btn btn-sm btn-outline-danger" ${declineAttr}>Từ chối</button>
-    </div>` : `<div class="text-danger">Lời mời này không còn hiệu lực (${esc(inv.status)}).</div>`}
+    ${renderInviteActions(inv, token)}
   </div>`;
 }
 

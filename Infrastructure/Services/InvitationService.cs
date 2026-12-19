@@ -54,18 +54,19 @@ public class InvitationService
         }
 
         var email = req.Email.Trim().ToLowerInvariant();
+        var existingUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct)
+            ?? throw new ValidationAppException("Không tìm thấy tài khoản với email này. Người được mời cần đăng ký tài khoản trước.");
         var rawToken = _jwt.GenerateSecureRandomToken(32);
         var now = DateTime.UtcNow;
 
         var inviter = await _db.Users.AsNoTracking().FirstAsync(u => u.Id == actorId, ct);
-        var existingUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct);
 
         // If the invited user is ALREADY an active member of this Workspace and a target Project was selected,
         // enroll them into the project immediately so they appear right away without needing a second invite link.
-        var alreadyInWorkspace = existingUser is not null && await _db.WorkspaceMembers.AsNoTracking()
+        var alreadyInWorkspace = await _db.WorkspaceMembers.AsNoTracking()
             .AnyAsync(wm => wm.WorkspaceId == workspaceId && wm.UserId == existingUser.Id && wm.IsActive, ct);
 
-        if (alreadyInWorkspace && project is not null && existingUser is not null)
+        if (alreadyInWorkspace && project is not null)
         {
             var desiredRole = req.ProjectRole ?? ProjectRole.TeamMember;
             var existingPrjMember = await _db.ProjectMembers
@@ -142,21 +143,18 @@ public class InvitationService
             $"<p>{System.Net.WebUtility.HtmlEncode(inviter.FullName)} đã mời bạn tham gia <b>{System.Net.WebUtility.HtmlEncode(access.Workspace.Name)}</b>.</p><p><a href='{baseUrl}/app/?invite={rawToken}'>Chấp nhận lời mời</a> (Token: <code>{rawToken}</code>)</p>",
             ct);
 
-        if (existingUser is not null)
-        {
-            await _notifications.NotifyAsync(
-                existingUser.Id,
-                NotificationEventType.Invitation,
-                $"Lời mời tham gia {access.Workspace.Name}",
-                project is not null
-                    ? $"{inviter.FullName} đã mời bạn vào Team {access.Workspace.Name} · Dự án {project.Name}."
-                    : $"{inviter.FullName} đã mời bạn tham gia Team {access.Workspace.Name}.",
-                $"/invite-id/{invitation.Id}",
-                workspaceId,
-                project?.Id,
-                null,
-                ct);
-        }
+        await _notifications.NotifyAsync(
+            existingUser.Id,
+            NotificationEventType.Invitation,
+            $"Lời mời tham gia {access.Workspace.Name}",
+            project is not null
+                ? $"{inviter.FullName} đã mời bạn vào Team {access.Workspace.Name} · Dự án {project.Name}."
+                : $"{inviter.FullName} đã mời bạn tham gia Team {access.Workspace.Name}.",
+            $"/invite-id/{invitation.Id}",
+            workspaceId,
+            project?.Id,
+            null,
+            ct);
 
         return new InvitationDto(
             invitation.Id,

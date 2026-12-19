@@ -160,7 +160,8 @@ public record KanbanBoardDto(
     ProjectRole CurrentUserRole,
     bool IsArchived,
     SprintDto? ActiveSprint,
-    List<BoardColumnWithTasksDto> Columns);
+    List<BoardColumnWithTasksDto> Columns,
+    string? BackgroundImageUrl);
 
 public record MoveTaskResultDto(
     Guid TaskId,

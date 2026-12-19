@@ -9,6 +9,7 @@ public class Project
     public string Name { get; set; } = string.Empty;
     public string ProjectKey { get; set; } = string.Empty;
     public string? Description { get; set; }
+    public string? BoardBackgroundImageUrl { get; set; }
     public ProjectVisibility Visibility { get; set; } = ProjectVisibility.Private;
     public ProjectStatus Status { get; set; } = ProjectStatus.Active;
     public int DefaultSprintDays { get; set; } = 14;

@@ -51,12 +51,26 @@ export function renderBoard() {
         <i class="bi bi-eye"></i>Chờ PM duyệt (${pendingReviewCount})
       </button>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
       <div class="board-members" title="Thành viên đang trực tuyến">${presenceMarkup}</div>
+      ${isPm && !archived ? `<details class="board-background-settings">
+        <summary class="btn btn-sm btn-light"><i class="bi bi-image me-1"></i>Ảnh nền</summary>
+        <form id="board-background-form" class="board-background-form">
+          <label for="board-background-url" class="form-label">URL ảnh nền chung</label>
+          <input id="board-background-url" class="form-control form-control-sm" type="url" maxlength="2048" placeholder="https://..." value="${esc(bd?.backgroundImageUrl || "")}">
+          <div class="small text-muted mt-2">Dùng liên kết HTTPS trực tiếp đến hình ảnh.</div>
+          <div class="d-flex gap-2 mt-3">
+            <button type="submit" class="btn btn-sm btn-primary">Lưu</button>
+            <button type="submit" class="btn btn-sm btn-light" name="reset" value="true" formnovalidate>Nền mặc định</button>
+          </div>
+        </form>
+      </details>` : ""}
       ${isPm && sprint && !archived ? `<button class="btn btn-sm btn-light" data-open-complete-sprint="${esc(sprint.id)}"><i class="bi bi-flag-fill me-1"></i>Đóng Sprint</button>` : ""}
     </div>
   </div>
-  <div class="board-grid" style="grid-template-columns: repeat(${Math.max(4, cols.length)}, minmax(200px, 1fr));">
+  <div class="board-canvas">
+    ${bd?.backgroundImageUrl ? `<img class="board-background-image" src="${esc(bd.backgroundImageUrl)}" alt="" referrerpolicy="no-referrer"><p class="board-background-error" hidden>Không thể tải ảnh nền; đang dùng nền mặc định.</p>` : ""}
+    <div class="board-grid" style="grid-template-columns: repeat(${Math.max(4, cols.length)}, minmax(200px, 1fr));">
     ${cols.map(colWrap => {
       const c = colWrap.column;
       const cTasks = (colWrap.tasks || []).filter(filterTask);
@@ -74,6 +88,7 @@ export function renderBoard() {
         </div>
       </section>`;
     }).join("")}
+    </div>
   </div>`;
 }
 
