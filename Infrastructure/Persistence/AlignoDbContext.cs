@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Aligno.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -58,9 +59,39 @@ public class AlignoDbContext : DbContext
         var now = DateTime.UtcNow;
         foreach (var entry in ChangeTracker.Entries())
         {
+            if (entry.State is EntityState.Added or EntityState.Modified)
+            {
+                // Npgsql requires DateTimeKind.Utc for all PostgreSQL 'timestamp with time zone' columns
+                foreach (var prop in entry.Properties)
+                {
+                    if (prop.CurrentValue is DateTime dt)
+                    {
+                        if (dt.Kind == DateTimeKind.Unspecified)
+                            prop.CurrentValue = DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+                        else if (dt.Kind == DateTimeKind.Local)
+                            prop.CurrentValue = dt.ToUniversalTime();
+                    }
+                }
+            }
+
             if (entry.State == EntityState.Modified && entry.Metadata.FindProperty("UpdatedAt") is not null)
             {
                 entry.Property("UpdatedAt").CurrentValue = now;
+            }
+
+            // PostgreSQL optimistic concurrency token rotation for WorkTask.RowVersion (BR-08)
+            // Keeps OriginalValue intact (including client-provided RowVersion) while writing a new 8-byte token.
+            if (entry.Entity is WorkTask task)
+            {
+                if (entry.State == EntityState.Added)
+                {
+                    if (task.RowVersion is not { Length: > 0 })
+                        task.RowVersion = RandomNumberGenerator.GetBytes(8);
+                }
+                else if (entry.State == EntityState.Modified)
+                {
+                    entry.Property(nameof(WorkTask.RowVersion)).CurrentValue = RandomNumberGenerator.GetBytes(8);
+                }
             }
         }
 

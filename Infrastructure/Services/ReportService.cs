@@ -45,8 +45,8 @@ public class ReportService
             query = query.Where(t => t.DueDate != null && t.DueDate < now && t.Status != WorkTaskStatus.Done && t.Status != WorkTaskStatus.Cancelled);
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var q = search.Trim();
-            query = query.Where(t => t.Title.Contains(q) || t.TaskCode.Contains(q));
+            var pattern = $"%{search.Trim()}%";
+            query = query.Where(t => EF.Functions.ILike(t.Title, pattern) || EF.Functions.ILike(t.TaskCode, pattern));
         }
 
         var total = await query.CountAsync(ct);
@@ -98,22 +98,24 @@ public class ReportService
 
         var accessibleProjectIds = await accessibleProjectsQuery.Select(p => p.Id).ToListAsync(ct);
 
+        var pattern = $"%{queryText}%";
+
         var projects = await accessibleProjectsQuery
-            .Where(p => p.Name.Contains(queryText) || p.ProjectKey.Contains(queryText))
+            .Where(p => EF.Functions.ILike(p.Name, pattern) || EF.Functions.ILike(p.ProjectKey, pattern))
             .Take(10)
             .Select(p => new SearchProjectHitDto(p.Id, p.Name, p.ProjectKey, p.Status))
             .ToListAsync(ct);
 
         var tasks = await _db.Tasks.AsNoTracking()
             .Where(t => accessibleProjectIds.Contains(t.ProjectId)
-                        && (t.TaskCode.Contains(queryText) || t.Title.Contains(queryText) || (t.Description != null && t.Description.Contains(queryText))))
+                        && (EF.Functions.ILike(t.TaskCode, pattern) || EF.Functions.ILike(t.Title, pattern) || (t.Description != null && EF.Functions.ILike(t.Description, pattern))))
             .OrderByDescending(t => t.UpdatedAt)
             .Take(20)
             .Select(t => new SearchTaskHitDto(t.Id, t.ProjectId, t.Project.ProjectKey, t.TaskCode, t.Title, t.Status, t.Priority))
             .ToListAsync(ct);
 
         var comments = await _db.TaskComments.AsNoTracking()
-            .Where(c => accessibleProjectIds.Contains(c.Task.ProjectId) && c.Content.Contains(queryText))
+            .Where(c => accessibleProjectIds.Contains(c.Task.ProjectId) && EF.Functions.ILike(c.Content, pattern))
             .OrderByDescending(c => c.CreatedAt)
             .Take(15)
             .Select(c => new SearchCommentHitDto(

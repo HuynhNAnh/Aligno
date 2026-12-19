@@ -2,6 +2,7 @@ using System.Text.Json;
 using Aligno.Application.Common;
 using Aligno.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Aligno.Middlewares;
 
@@ -45,7 +46,9 @@ public class GlobalExceptionMiddleware
         catch (DbUpdateException ex)
         {
             _logger.LogError(ex, "Database update error");
-            var inner = ex.InnerException?.Message ?? ex.Message;
+            var pg = ex.InnerException as PostgresException;
+            var constraint = pg?.ConstraintName ?? string.Empty;
+            var inner = $"{constraint} {ex.InnerException?.Message ?? ex.Message}";
 
             if (inner.Contains("UX_Sprints_OneActivePerProject", StringComparison.OrdinalIgnoreCase))
             {
@@ -65,7 +68,9 @@ public class GlobalExceptionMiddleware
                     "Bắt buộc nhập lý do từ chối khi không phê duyệt công việc.");
                 return;
             }
-            if (inner.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase) || inner.Contains("duplicate key", StringComparison.OrdinalIgnoreCase))
+            if (pg?.SqlState == PostgresErrorCodes.UniqueViolation ||
+                inner.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase) ||
+                inner.Contains("duplicate key", StringComparison.OrdinalIgnoreCase))
             {
                 await WriteProblemAsync(context, 409, ErrorCodes.Conflict, "Duplicate resource",
                     "Dữ liệu đã tồn tại trong hệ thống.");

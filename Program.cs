@@ -18,13 +18,18 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Npgsql;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Database (SQL Server LocalDB / EF Core 10)
+// 1. Database (PostgreSQL / Supabase via EF Core 10 + Npgsql)
+var rawConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? Environment.GetEnvironmentVariable("DATABASE_URL")
+    ?? throw new InvalidOperationException("Chưa cấu hình ConnectionStrings:DefaultConnection (hoặc DATABASE_URL).");
+
 builder.Services.AddDbContext<AlignoDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseNpgsql(BuildPostgresConnectionString(rawConnectionString)));
 
 // 2. Core & Caching
 builder.Services.AddMemoryCache();
@@ -175,6 +180,13 @@ var app = builder.Build();
 // Auto-Migrate & Seed Demo Data on Startup
 if (app.Configuration.GetValue("Database:AutoMigrate", true))
 {
+    if (rawConnectionString.Contains("YOUR_SUPABASE_DB_PASSWORD", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            "Chưa cấu hình mật khẩu Supabase! Hãy chạy lệnh:\n" +
+            "dotnet user-secrets set \"ConnectionStrings:DefaultConnection\" \"<chuỗi Session Pooler từ nút Connect trên Supabase>\"");
+    }
+
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AlignoDbContext>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
@@ -225,6 +237,10 @@ if (Directory.Exists(wwwrootPath))
                 !ct.Contains("charset=", StringComparison.OrdinalIgnoreCase))
             {
                 context.Context.Response.ContentType += "; charset=utf-8";
+            }
+            if (app.Environment.IsDevelopment())
+            {
+                context.Context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
             }
         }
     });
@@ -287,3 +303,39 @@ if (File.Exists(wwwrootIndex))
 }
 
 app.Run();
+
+static string BuildPostgresConnectionString(string raw)
+{
+    var trimmed = raw.Trim();
+    NpgsqlConnectionStringBuilder csb;
+
+    if (trimmed.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
+        trimmed.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        var uri = new Uri(trimmed);
+        var userInfo = uri.UserInfo.Split(':', 2);
+        csb = new NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = uri.IsDefaultPort ? 5432 : uri.Port,
+            Database = uri.AbsolutePath.TrimStart('/'),
+            Username = Uri.UnescapeDataString(userInfo[0]),
+            Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
+            SslMode = SslMode.Require,
+            Pooling = true
+        };
+    }
+    else
+    {
+        csb = new NpgsqlConnectionStringBuilder(trimmed);
+    }
+
+    // Supabase Transaction Pooler (port 6543) requires disabling prepared statements / reset-on-close
+    if (csb.Port == 6543)
+    {
+        csb.MaxAutoPrepare = 0;
+        csb.NoResetOnClose = true;
+    }
+
+    return csb.ConnectionString;
+}
