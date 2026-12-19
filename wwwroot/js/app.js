@@ -75,6 +75,26 @@
   const priorityLabels = { Low: "Thấp", Medium: "Trung bình", High: "Cao", Urgent: "Khẩn cấp" };
   const typeLabels = { Story: "Story", Task: "Task", Bug: "Bug" };
   const roleLabels = { ProjectManager: "Project Manager", TeamMember: "Team Member", Viewer: "Viewer" };
+  const timeZoneOptions = [
+    ["Asia/Ho_Chi_Minh", "Việt Nam (UTC+07:00)"],
+    ["Asia/Bangkok", "Bangkok (UTC+07:00)"],
+    ["Asia/Singapore", "Singapore (UTC+08:00)"],
+    ["Asia/Tokyo", "Tokyo (UTC+09:00)"],
+    ["Asia/Seoul", "Seoul (UTC+09:00)"],
+    ["Asia/Shanghai", "Thượng Hải (UTC+08:00)"],
+    ["Asia/Kolkata", "Ấn Độ (UTC+05:30)"],
+    ["Asia/Dubai", "Dubai (UTC+04:00)"],
+    ["Australia/Sydney", "Sydney (UTC+10:00/+11:00)"],
+    ["Europe/London", "London (UTC/+01:00)"],
+    ["Europe/Paris", "Paris (UTC+01:00/+02:00)"],
+    ["Europe/Berlin", "Berlin (UTC+01:00/+02:00)"],
+    ["America/New_York", "New York (UTC-05:00/-04:00)"],
+    ["America/Chicago", "Chicago (UTC-06:00/-05:00)"],
+    ["America/Denver", "Denver (UTC-07:00/-06:00)"],
+    ["America/Los_Angeles", "Los Angeles (UTC-08:00/-07:00)"],
+    ["Pacific/Auckland", "Auckland (UTC+12:00/+13:00)"],
+    ["UTC", "UTC (UTC+00:00)"]
+  ];
 
   let toastInstance;
   let modals = {};
@@ -105,18 +125,32 @@
     return classes[Math.abs(hash) % classes.length];
   }
 
+  function displayTimeZone() {
+    const candidate = state.user?.timeZone || "Asia/Ho_Chi_Minh";
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: candidate }).format();
+      return candidate;
+    } catch {
+      return "Asia/Ho_Chi_Minh";
+    }
+  }
+
+  function dateTimeOptions(options = {}) {
+    return { ...options, timeZone: displayTimeZone() };
+  }
+
   function formatDateShort(iso) {
     if (!iso) return "—";
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return String(iso);
-    return new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(d);
+    return new Intl.DateTimeFormat("vi-VN", dateTimeOptions({ day: "2-digit", month: "2-digit" })).format(d);
   }
 
   function formatDateTime(iso) {
     if (!iso) return "—";
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return String(iso);
-    return new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d);
+    return new Intl.DateTimeFormat("vi-VN", dateTimeOptions({ day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })).format(d);
   }
 
   function formatClock(totalSeconds) {
@@ -943,7 +977,7 @@
 
   function renderOverview() {
     const prj = currentProject();
-    const today = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()).toUpperCase();
+    const today = new Intl.DateTimeFormat("vi-VN", dateTimeOptions({ weekday: "long", day: "numeric", month: "long", year: "numeric" })).format(new Date()).toUpperCase();
     const firstName = (state.user?.fullName || "bạn").split(" ").slice(-1)[0];
 
     if (!prj) {
@@ -2761,6 +2795,12 @@
   function openAccountModal() {
     const u = state.user;
     if (!u) return;
+    const selectedTimeZone = u.timeZone || "Asia/Ho_Chi_Minh";
+    const hasSelectedTimeZone = timeZoneOptions.some(([value]) => value === selectedTimeZone);
+    const timeZoneChoices = [
+      ...(!hasSelectedTimeZone ? [[selectedTimeZone, `${selectedTimeZone} (đang dùng)`]] : []),
+      ...timeZoneOptions
+    ];
     document.getElementById("account-modal-body").innerHTML = `
       <div class="d-flex align-items-center gap-3 mb-3 p-3 rounded border bg-light">
         <span class="avatar avatar-user" style="width:44px;height:44px;font-size:15px">${esc(initials(u.fullName))}</span>
@@ -2783,7 +2823,9 @@
           </div>
           <div class="col-6">
             <label class="form-label">Múi giờ</label>
-            <input class="form-control form-control-sm" id="prof-tz" value="${esc(u.timeZone || "Asia/Ho_Chi_Minh")}" required>
+            <select class="form-select form-select-sm" id="prof-tz" required>
+              ${timeZoneChoices.map(([value, label]) => `<option value="${esc(value)}" ${value === selectedTimeZone ? "selected" : ""}>${esc(label)}</option>`).join("")}
+            </select>
           </div>
         </div>
         <button type="submit" class="btn btn-sm btn-primary">Lưu hồ sơ</button>

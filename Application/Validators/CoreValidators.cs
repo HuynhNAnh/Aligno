@@ -36,6 +36,16 @@ public class ChangePasswordRequestValidator : AbstractValidator<ChangePasswordRe
     }
 }
 
+public class UpdateProfileRequestValidator : AbstractValidator<UpdateProfileRequest>
+{
+    public UpdateProfileRequestValidator()
+    {
+        RuleFor(x => x.FullName).NotEmpty().MaximumLength(150);
+        RuleFor(x => x.JobTitle).MaximumLength(100);
+        RuleFor(x => x.TimeZone).NotEmpty().MaximumLength(64);
+    }
+}
+
 public class CreateWorkspaceRequestValidator : AbstractValidator<CreateWorkspaceRequest>
 {
     public CreateWorkspaceRequestValidator()
