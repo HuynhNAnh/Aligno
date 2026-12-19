@@ -44,7 +44,7 @@ public class TimeTrackingService
         var access = await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Công việc thuộc Sprint đã đóng, không thể bấm giờ (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc thuộc Sprint đã đóng, không thể bấm giờ.", ErrorCodes.TaskLocked);
 
         var existing = await _db.ActiveTimers
             .Include(t => t.Task)
@@ -75,7 +75,7 @@ public class TimeTrackingService
             if (!req.ForceSwitch)
             {
                 throw new ConflictException(
-                    $"Bạn đang chạy bộ đếm giờ trên công việc {existing.Task.TaskCode}. Gửi forceSwitch=true để dừng & lưu phiên cũ trước khi chuyển (BR-07).",
+                    $"Bạn đang chạy bộ đếm giờ trên công việc {existing.Task.TaskCode}. Gửi forceSwitch=true để dừng & lưu phiên cũ trước khi chuyển.",
                     ErrorCodes.TimerAlreadyRunning,
                     MapActiveTimer(existing));
             }
@@ -177,7 +177,7 @@ public class TimeTrackingService
         await _permissions.EnsureProjectRoleAsync(userId, timer.Task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (timer.Task.IsLocked)
-            throw new ForbiddenException("Công việc đã bị khóa, không thể lưu TimeLog (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc đã bị khóa, không thể lưu TimeLog.", ErrorCodes.TaskLocked);
 
         var now = DateTime.UtcNow;
         var log = await FinalizeTimerInternalAsync(timer, now, req?.Description ?? timer.Note, ct);
@@ -249,7 +249,7 @@ public class TimeTrackingService
     public async Task<TimeLogDto> CreateManualTimeLogAsync(Guid userId, Guid taskId, CreateManualTimeLogRequest req, CancellationToken ct = default)
     {
         if (req.DurationMinutes <= 0)
-            throw new ValidationAppException("Thời lượng làm việc phải lớn hơn 0 phút (BR-07).", ErrorCodes.ValidationFailed);
+            throw new ValidationAppException("Thời lượng làm việc phải lớn hơn 0 phút.", ErrorCodes.ValidationFailed);
 
         var task = await _db.Tasks
             .Include(t => t.Project)
@@ -260,7 +260,7 @@ public class TimeTrackingService
         await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Công việc thuộc Sprint đã đóng, không thể ghi nhận thời gian (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc thuộc Sprint đã đóng, không thể ghi nhận thời gian.", ErrorCodes.TaskLocked);
 
         var now = DateTime.UtcNow;
         var log = new TimeLog
@@ -310,7 +310,7 @@ public class TimeTrackingService
     public async Task<TimeLogDto> UpdateTimeLogAsync(Guid userId, Guid timeLogId, UpdateTimeLogRequest req, CancellationToken ct = default)
     {
         if (req.DurationMinutes <= 0)
-            throw new ValidationAppException("Thời lượng làm việc phải lớn hơn 0 phút (BR-07).", ErrorCodes.ValidationFailed);
+            throw new ValidationAppException("Thời lượng làm việc phải lớn hơn 0 phút.", ErrorCodes.ValidationFailed);
 
         var log = await _db.TimeLogs
             .Include(tl => tl.Task).ThenInclude(t => t.Sprint)
@@ -321,11 +321,11 @@ public class TimeTrackingService
         await _permissions.EnsureProjectRoleAsync(userId, log.Task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (log.IsLocked || log.Task.IsLocked)
-            throw new ForbiddenException("Nhật ký thời gian thuộc Sprint đã đóng nên đã bị khóa (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Nhật ký thời gian thuộc Sprint đã đóng nên đã bị khóa.", ErrorCodes.TaskLocked);
 
         // BR-07: Members can only edit their own TimeLogs
         if (log.UserId != userId)
-            throw new ForbiddenException("Bạn chỉ có thể chỉnh sửa nhật ký thời gian của chính mình (BR-07).");
+            throw new ForbiddenException("Bạn chỉ có thể chỉnh sửa nhật ký thời gian của chính mình.");
 
         var diff = req.DurationMinutes - log.DurationMinutes;
         log.WorkDate = req.WorkDate;
@@ -352,10 +352,10 @@ public class TimeTrackingService
         await _permissions.EnsureProjectRoleAsync(userId, log.Task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (log.IsLocked || log.Task.IsLocked)
-            throw new ForbiddenException("Nhật ký thời gian đã bị khóa sau khi đóng Sprint (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Nhật ký thời gian đã bị khóa sau khi đóng Sprint.", ErrorCodes.TaskLocked);
 
         if (log.UserId != userId)
-            throw new ForbiddenException("Bạn chỉ có thể xóa nhật ký thời gian của chính mình (BR-07).");
+            throw new ForbiddenException("Bạn chỉ có thể xóa nhật ký thời gian của chính mình.");
 
         log.Task.TotalLoggedMinutes = Math.Max(0, log.Task.TotalLoggedMinutes - log.DurationMinutes);
         _db.TimeLogs.Remove(log);

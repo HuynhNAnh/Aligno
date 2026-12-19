@@ -141,7 +141,7 @@ public class SprintService
         await _permissions.EnsureProjectRoleAsync(userId, projectId, ProjectRole.ProjectManager, requireWrite: true, ct);
 
         if (req.EndDate <= req.StartDate)
-            throw new ValidationAppException("Ngày kết thúc Sprint phải lớn hơn ngày bắt đầu (BR-03).");
+            throw new ValidationAppException("Ngày kết thúc Sprint phải lớn hơn ngày bắt đầu.");
 
         var now = DateTime.UtcNow;
         var sprint = new Sprint
@@ -173,7 +173,7 @@ public class SprintService
             throw new ForbiddenException("Không thể chỉnh sửa Sprint đã hoàn tất (Completed).", ErrorCodes.TaskLocked);
 
         if (req.EndDate <= req.StartDate)
-            throw new ValidationAppException("Ngày kết thúc Sprint phải lớn hơn ngày bắt đầu (BR-03).");
+            throw new ValidationAppException("Ngày kết thúc Sprint phải lớn hơn ngày bắt đầu.");
 
         sprint.Name = req.Name.Trim();
         sprint.Goal = req.Goal?.Trim();
@@ -309,7 +309,7 @@ public class SprintService
         if (hasActive)
         {
             throw new ConflictException(
-                "Dự án đã có 01 Sprint đang hoạt động (Active). Không thể kích hoạt đồng thời nhiều Sprint (BR-05).",
+                "Dự án đã có 01 Sprint đang hoạt động (Active). Không thể kích hoạt đồng thời nhiều Sprint.",
                 ErrorCodes.ActiveSprintExists);
         }
 
@@ -322,7 +322,7 @@ public class SprintService
         if (sprintTasks.Count == 0)
         {
             throw new ValidationAppException(
-                "Không thể bắt đầu Sprint rỗng (0 công việc). Hãy kéo công việc từ Product Backlog vào Sprint trước (BR-05).",
+                "Không thể bắt đầu Sprint rỗng (0 công việc). Hãy kéo công việc từ Product Backlog vào Sprint trước.",
                 ErrorCodes.EmptySprint);
         }
 
@@ -449,7 +449,7 @@ public class SprintService
             if (string.IsNullOrWhiteSpace(normalizedAction))
             {
                 throw new ValidationAppException(
-                    $"Còn {incompleteTasks.Count} công việc chưa hoàn thành. Vui lòng chọn đích chuyển tiếp (MoveToBacklog | MoveToSprint | CreateNewSprint) theo BR-06.",
+                    $"Còn {incompleteTasks.Count} công việc chưa hoàn thành. Vui lòng chọn đích chuyển tiếp (MoveToBacklog | MoveToSprint | CreateNewSprint).",
                     ErrorCodes.CarryOverTargetRequired);
             }
 

@@ -191,7 +191,7 @@ export function renderAdminUsersTab() {
 
   return `<section class="panel">
     <div class="panel-header flex-wrap gap-2">
-      <div><h2 class="panel-title">Danh sách Tài khoản (UC-40 · UC-45)</h2><p class="panel-subtitle">Tạo user trực tiếp, cấp/hạ quyền Admin (BR-ADMIN-01), đặt lại mật khẩu, Force Logout hoặc khóa tức thì</p></div>
+      <div><h2 class="panel-title">Danh sách tài khoản</h2><p class="panel-subtitle">Tạo người dùng, thay đổi quyền quản trị, đặt lại mật khẩu, đăng xuất hoặc khóa tài khoản</p></div>
       <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-sm btn-primary" id="btn-admin-open-create-user"><i class="bi bi-person-plus-fill me-1"></i>Tạo tài khoản</button>
         <button type="button" class="btn btn-sm btn-light" data-admin-export-users="xlsx"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
@@ -262,7 +262,7 @@ export function renderAdminWorkspacesTab() {
 
   return `<section class="panel">
     <div class="panel-header">
-      <div><h2 class="panel-title">Quản lý Toàn bộ Teams / Workspaces (UC-43)</h2><p class="panel-subtitle">Giám sát mọi Team trên nền tảng, xem thành viên &amp; dự án, chuyển Owner khẩn cấp, xóa mềm và khôi phục</p></div>
+      <div><h2 class="panel-title">Quản lý Teams / Workspaces</h2><p class="panel-subtitle">Xem thành viên, dự án, chuyển quyền sở hữu, xóa và khôi phục team</p></div>
     </div>
     <form class="admin-filter-row" id="admin-ws-search-form">
       <input type="search" class="form-control form-control-sm" id="admin-ws-search-input" style="max-width:280px" value="${esc(f.search)}" placeholder="Tìm theo tên Team, slug hoặc Owner...">
@@ -307,7 +307,7 @@ export function renderAdminProjectsTab() {
 
   return `<section class="panel">
     <div class="panel-header">
-      <div><h2 class="panel-title">Quản lý Toàn bộ Dự án (UC-44)</h2><p class="panel-subtitle">Giám sát mọi dự án xuyên suốt hệ thống, Lưu trữ chỉ đọc (BR-14), Xóa mềm (BR-13) và Khôi phục</p></div>
+      <div><h2 class="panel-title">Quản lý dự án</h2><p class="panel-subtitle">Xem, lưu trữ, xóa và khôi phục dự án</p></div>
     </div>
     <form class="admin-filter-row" id="admin-prj-search-form">
       <input type="search" class="form-control form-control-sm" id="admin-prj-search-input" style="max-width:240px" value="${esc(f.search)}" placeholder="Tìm tên dự án, mã KEY hoặc Team...">
@@ -365,7 +365,7 @@ export function renderAdminAnnouncementsTab() {
   return `<div class="report-grid">
     <section class="panel">
       <div class="panel-header">
-        <div><h2 class="panel-title">Phát Thông báo Toàn hệ thống (UC-46)</h2><p class="panel-subtitle">Đẩy thông báo Realtime qua SignalR và lưu vào hộp chuông của người nhận</p></div>
+        <div><h2 class="panel-title">Phát thông báo toàn hệ thống</h2><p class="panel-subtitle">Gửi thông báo đến người dùng</p></div>
       </div>
       <form id="admin-announcement-form" class="p-3 pt-0 d-grid gap-3">
         <div>
@@ -435,7 +435,7 @@ export function renderAdminAuditsTab() {
 
   return `<section class="panel">
     <div class="panel-header flex-wrap gap-2">
-      <div><h2 class="panel-title">Nhật ký Bảo mật &amp; Quản trị Hệ thống (UC-42 · UC-47)</h2><p class="panel-subtitle">Tra cứu toàn bộ thao tác nhạy cảm, đổi vai trò, khóa tài khoản và quản trị Workspace/Dự án</p></div>
+      <div><h2 class="panel-title">Nhật ký bảo mật và quản trị</h2><p class="panel-subtitle">Tra cứu thay đổi quyền, tài khoản và dự án</p></div>
       <div class="d-flex gap-2">
         <button type="button" class="btn btn-sm btn-light" data-admin-export-audits="xlsx"><i class="bi bi-file-earmark-excel me-1"></i>Xuất Excel</button>
         <button type="button" class="btn btn-sm btn-light" data-admin-export-audits="csv"><i class="bi bi-filetype-csv me-1"></i>Xuất CSV</button>
@@ -627,13 +627,13 @@ export function renderAdmin() {
   const tab = state.adminUi.activeTab || "overview";
 
   const headingByTab = {
-    overview: ["QUẢN TRỊ HỆ THỐNG · UC-41", "Tổng quan Hệ thống", "Giám sát tăng trưởng người dùng, Teams/Workspaces, dự án, kết nối Realtime và dung lượng lưu trữ."],
-    users: ["QUẢN TRỊ TÀI KHOẢN · UC-40 · UC-45", "Quản lý Tài khoản", "Tạo user, kích hoạt, đặt lại mật khẩu khẩn cấp, Force Logout, khóa/mở khóa và cấp/hạ quyền SystemAdmin."],
-    workspaces: ["QUẢN TRỊ WORKSPACES · UC-43", "Quản lý Workspaces", "Giám sát toàn bộ Teams trên hệ thống, xem thành viên/dự án, chuyển Owner khẩn cấp, xóa mềm và khôi phục."],
-    projects: ["QUẢN TRỊ DỰ ÁN · UC-44", "Quản lý Dự án", "Giám sát mọi dự án trên nền tảng, Lưu trữ chỉ đọc (BR-14), Xóa mềm (BR-13) và Khôi phục."],
-    announcements: ["THÔNG BÁO TOÀN HỆ THỐNG · UC-46", "Thông báo Hệ thống", "Soạn và phát thông báo bảo trì / thông báo chung Realtime tới toàn bộ người dùng hoặc nhóm mục tiêu."],
-    ml: ["MACHINE LEARNING & MLOPS · UC-51 · UC-52", "Quản trị Mô hình ML (ML.NET)", "Giám sát độ chính xác 6 mô hình dự báo & NLP (AUC, F1, MAE, R²), huấn luyện lại tự động/thủ công và kiểm thử suy luận trực tiếp."],
-    audits: ["BẢO MẬT & KIỂM TOÁN · UC-42 · UC-47", "Nhật ký Hệ thống", "Tra cứu và xuất Excel/CSV toàn bộ sự kiện bảo mật và hành động quản trị cấp hệ thống."]
+    overview: ["QUẢN TRỊ HỆ THỐNG", "Tổng quan Hệ thống", "Giám sát tăng trưởng người dùng, Teams/Workspaces, dự án, kết nối Realtime và dung lượng lưu trữ."],
+    users: ["QUẢN TRỊ TÀI KHOẢN", "Quản lý Tài khoản", "Tạo user, kích hoạt, đặt lại mật khẩu khẩn cấp, Force Logout, khóa/mở khóa và cấp/hạ quyền SystemAdmin."],
+    workspaces: ["QUẢN TRỊ WORKSPACES", "Quản lý Workspaces", "Giám sát toàn bộ Teams trên hệ thống, xem thành viên/dự án, chuyển Owner khẩn cấp, xóa mềm và khôi phục."],
+    projects: ["QUẢN TRỊ DỰ ÁN", "Quản lý Dự án", "Xem, lưu trữ, xóa và khôi phục dự án."],
+    announcements: ["THÔNG BÁO TOÀN HỆ THỐNG", "Thông báo Hệ thống", "Soạn và phát thông báo bảo trì / thông báo chung Realtime tới toàn bộ người dùng hoặc nhóm mục tiêu."],
+    ml: ["MACHINE LEARNING & MLOPS", "Quản trị Mô hình ML (ML.NET)", "Giám sát độ chính xác 6 mô hình dự báo & NLP (AUC, F1, MAE, R²), huấn luyện lại tự động/thủ công và kiểm thử suy luận trực tiếp."],
+    audits: ["BẢO MẬT & KIỂM TOÁN", "Nhật ký Hệ thống", "Tra cứu và xuất Excel/CSV toàn bộ sự kiện bảo mật và hành động quản trị cấp hệ thống."]
   };
   const [eyebrow, title, subtitle] = headingByTab[tab] || headingByTab.overview;
 
@@ -671,7 +671,7 @@ export async function openAdminUserDetail(userId) {
     document.getElementById("admin-detail-content").innerHTML = `
       <div class="modal-header border-bottom">
         <div>
-          <span class="eyebrow">CHI TIẾT TÀI KHOẢN · UC-40</span>
+          <span class="eyebrow">CHI TIẾT TÀI KHOẢN</span>
           <h2 class="modal-title">${esc(u.fullName)}</h2>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
@@ -712,7 +712,7 @@ export async function openAdminWorkspaceDetail(workspaceId) {
     document.getElementById("admin-detail-content").innerHTML = `
       <div class="modal-header border-bottom">
         <div>
-          <span class="eyebrow">QUẢN TRỊ TEAM / WORKSPACE · UC-43</span>
+          <span class="eyebrow">QUẢN TRỊ TEAM / WORKSPACE</span>
           <h2 class="modal-title">${esc(w.name)} ${w.isDeleted ? `<span class="status-pill Deleted ms-2">Đã xóa mềm</span>` : `<span class="status-pill Active ms-2">Đang hoạt động</span>`}</h2>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
@@ -777,7 +777,7 @@ export async function openAdminProjectDetail(projectId) {
     document.getElementById("admin-detail-content").innerHTML = `
       <div class="modal-header border-bottom">
         <div>
-          <span class="eyebrow">CHI TIẾT DỰ ÁN · UC-44</span>
+          <span class="eyebrow">CHI TIẾT DỰ ÁN</span>
           <h2 class="modal-title">${esc(p.name)} <code class="ms-1">${esc(p.projectKey)}</code></h2>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
@@ -819,7 +819,7 @@ export function openAdminAuditDetail(auditId, source) {
   document.getElementById("admin-detail-content").innerHTML = `
     <div class="modal-header border-bottom">
       <div>
-        <span class="eyebrow">NHẬT KÝ HỆ THỐNG #${esc(a.id)} · UC-42</span>
+        <span class="eyebrow">NHẬT KÝ HỆ THỐNG #${esc(a.id)}</span>
         <h2 class="modal-title">${esc(a.action)}</h2>
       </div>
       <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>

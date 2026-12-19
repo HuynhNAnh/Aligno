@@ -552,7 +552,7 @@ export function wireDomEvents() {
     // Remove Workspace Member (BR-01, BR-10)
     const rmWsMemBtn = e.target.closest("[data-remove-ws-member]");
     if (rmWsMemBtn && state.activeWorkspaceId) {
-      if (!window.confirm("Gỡ thành viên này khỏi Team? Các công việc chưa Done của họ sẽ chuyển về Unassigned (BR-10).")) return;
+      if (!window.confirm("Gỡ thành viên này khỏi team? Các công việc chưa hoàn tất của họ sẽ không còn người phụ trách.")) return;
       try {
         await api.delete(`/workspaces/${state.activeWorkspaceId}/members/${rmWsMemBtn.dataset.removeWsMember}`);
         showToast("Đã gỡ thành viên khỏi Team.");
@@ -949,7 +949,7 @@ export function wireDomEvents() {
     const adminPrjArchiveBtn = e.target.closest("[data-admin-prj-archive]");
     if (adminPrjArchiveBtn) {
       const name = adminPrjArchiveBtn.dataset.prjName || "";
-      const input = window.prompt(`Lưu trữ dự án "${name}" sang chế độ Chỉ đọc (BR-14)? Lý do (tùy chọn):`, "");
+      const input = window.prompt(`Lưu trữ dự án "${name}" sang chế độ chỉ đọc? Lý do (tùy chọn):`, "");
       if (input === null) return;
       try {
         await api.post(`/admin/projects/${adminPrjArchiveBtn.dataset.adminPrjArchive}/archive`, { reason: input.trim() || null });
@@ -975,7 +975,7 @@ export function wireDomEvents() {
     const adminPrjDelBtn = e.target.closest("[data-admin-prj-delete]");
     if (adminPrjDelBtn) {
       const name = adminPrjDelBtn.dataset.prjName || "";
-      const input = window.prompt(`Xóa mềm dự án "${name}" (BR-13)? Nhập lý do (tùy chọn):`, "");
+      const input = window.prompt(`Xóa dự án "${name}"? Nhập lý do (tùy chọn):`, "");
       if (input === null) return;
       try {
         await api.delete(`/admin/projects/${adminPrjDelBtn.dataset.adminPrjDelete}`, { reason: input.trim() || null });
@@ -1244,10 +1244,10 @@ export function wireDomEvents() {
 
     // Project Settings: Archive / Restore / Delete Project
     if (e.target.closest("#btn-archive-project") && state.activeProjectId) {
-      if (!window.confirm("Lưu trữ dự án sẽ khóa toàn bộ quyền ghi sang chế độ Chỉ đọc (BR-14). Tiếp tục?")) return;
+      if (!window.confirm("Lưu trữ dự án sẽ chuyển dự án sang chế độ chỉ đọc. Tiếp tục?")) return;
       try {
         await api.post(`/projects/${state.activeProjectId}/archive`);
-        showToast("Đã lưu trữ dự án (chế độ Chỉ đọc — BR-14).");
+        showToast("Đã lưu trữ dự án ở chế độ chỉ đọc.");
         await loadProjects(state.activeWorkspaceId);
         await loadCurrentViewData();
         render();
@@ -1265,7 +1265,7 @@ export function wireDomEvents() {
       return;
     }
     if (e.target.closest("#btn-delete-project") && state.activeProjectId) {
-      if (!window.confirm("Bạn chắc chắn muốn xóa mềm dự án này (BR-13)?")) return;
+      if (!window.confirm("Bạn chắc chắn muốn xóa dự án này?")) return;
       try {
         await api.delete(`/projects/${state.activeProjectId}`);
         showToast("Đã xóa mềm dự án.");
@@ -1279,7 +1279,7 @@ export function wireDomEvents() {
     // Project Settings: Remove Project Member (BR-10)
     const rmPrjMemBtn = e.target.closest("[data-remove-prj-member]");
     if (rmPrjMemBtn && state.activeProjectId) {
-      if (!window.confirm("Gỡ thành viên khỏi dự án? Các công việc chưa Done đang giao cho họ sẽ tự chuyển về Unassigned (BR-10).")) return;
+      if (!window.confirm("Gỡ thành viên khỏi dự án? Các công việc chưa hoàn tất của họ sẽ không còn người phụ trách.")) return;
       try {
         await api.delete(`/projects/${state.activeProjectId}/members/${rmPrjMemBtn.dataset.removePrjMember}`);
         showToast("Đã gỡ thành viên khỏi dự án.");

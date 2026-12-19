@@ -5,7 +5,12 @@ import { renderBacklog, renderBoard, renderMyTasks } from "../views/board.js";
 import { renderOverview } from "../views/overview.js";
 import { renderReports, renderSettings } from "../views/reports-settings.js";
 
+const workspaceDetailsState = new Map();
+
 export function render() {
+  document.querySelectorAll("[data-workspace-details]").forEach(details => {
+    workspaceDetailsState.set(details.dataset.workspaceDetails, details.open);
+  });
   const isSysAdmin = state.user?.systemRole === "SystemAdmin";
   if (isSysAdmin) {
     state.activeView = "admin";
@@ -43,7 +48,16 @@ export function render() {
     settings: renderSettings,
     admin: renderAdmin
   };
+  const globalSearch = document.getElementById("global-search");
+  if (globalSearch) {
+    const isMyTasks = state.activeView === "my-tasks";
+    globalSearch.placeholder = isMyTasks ? "Tìm trong việc của tôi..." : "Tìm kiếm công việc (Enter)...";
+    globalSearch.setAttribute("aria-label", isMyTasks ? "Tìm trong việc của tôi" : "Tìm kiếm công việc");
+  }
   document.getElementById("view-content").innerHTML = (renderers[state.activeView] || renderOverview)();
+  document.querySelectorAll("[data-workspace-details]").forEach(details => {
+    details.open = workspaceDetailsState.get(details.dataset.workspaceDetails) || false;
+  });
   document.getElementById("breadcrumb-current").textContent = viewTitles[state.activeView] || "Tổng quan";
   document.querySelectorAll("#user-side-nav .nav-link").forEach(link => {
     link.classList.toggle("active", link.dataset.view === state.activeView);

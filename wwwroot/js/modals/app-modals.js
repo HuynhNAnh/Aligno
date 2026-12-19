@@ -57,7 +57,7 @@ export async function openCompleteSprintModal(sprintId) {
       const plannedOpts = (p.availablePlannedSprints || []).map(s => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.startDate)} → ${esc(s.endDate)})</option>`).join("");
       body.innerHTML = `
         <div class="alert alert-info small">Đã hoàn thành: <strong>${p.doneTaskCount} việc (${p.doneStoryPoints} điểm)</strong> · Chưa hoàn thành: <strong>${p.incompleteTaskCount} việc (${p.incompleteStoryPoints} điểm)</strong>.</div>
-        <label class="form-label">Chọn đích chuyển tiếp cho ${p.incompleteTaskCount} việc chưa Done (bắt buộc theo BR-06)</label>
+        <label class="form-label">Chọn nơi chuyển ${p.incompleteTaskCount} việc chưa hoàn tất</label>
         <select class="form-select mb-3" id="carryover-action">
           <option value="MoveToBacklog">Chuyển trả về Product Backlog</option>
           ${plannedOpts ? `<option value="MoveToSprint">Chuyển sang Sprint Planned kế tiếp</option>` : ""}

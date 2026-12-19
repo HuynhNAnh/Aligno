@@ -295,7 +295,7 @@ public class InvitationService
                 invitation.Status = InvitationStatus.Expired;
                 await _db.SaveChangesAsync(ct);
             }
-            throw new ConflictException("Lời mời đã hết hạn, đã được sử dụng hoặc đã bị thu hồi (BR-12).", ErrorCodes.TokenInvalid);
+            throw new ConflictException("Lời mời đã hết hạn, đã được sử dụng hoặc đã bị thu hồi.", ErrorCodes.TokenInvalid);
         }
 
         var user = await _db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);

@@ -236,7 +236,7 @@ public class WorkspaceService
             if (ownerCount <= 1)
             {
                 throw new ConflictException(
-                    "Không thể hạ quyền Owner cuối cùng của Workspace. Hãy chuyển nhượng quyền sở hữu trước (BR-01).",
+                    "Không thể hạ quyền Owner cuối cùng của Workspace. Hãy chuyển nhượng quyền sở hữu trước.",
                     ErrorCodes.LastWorkspaceOwner);
             }
         }
@@ -271,7 +271,7 @@ public class WorkspaceService
             if (ownerCount <= 1)
             {
                 throw new ConflictException(
-                    "Không thể gỡ Owner cuối cùng của Workspace (BR-01).",
+                    "Không thể gỡ Owner cuối cùng của Workspace.",
                     ErrorCodes.LastWorkspaceOwner);
             }
         }

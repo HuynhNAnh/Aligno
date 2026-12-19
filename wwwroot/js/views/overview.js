@@ -55,20 +55,20 @@ export function renderEmptyProjectPrompt() {
           <div class="d-flex align-items-center gap-2 mb-2">
             <span class="stat-icon violet"><i class="bi bi-people-fill"></i></span>
             <div>
-              <h3 class="panel-title mb-0">Tạo Team / Workspace mới</h3>
-              <p class="panel-subtitle mb-0">Bạn sẽ là Chủ sở hữu (Workspace Owner) và có thể mời thành viên, tạo dự án.</p>
+              <h3 class="panel-title mb-0">Tạo team</h3>
+              <p class="panel-subtitle mb-0">Tạo nơi làm việc chung cho nhóm.</p>
             </div>
           </div>
           <form id="onboarding-create-ws-form" class="mt-3 d-grid gap-3">
             <div>
-              <label class="form-label" for="onb-ws-name">Tên Team / Không gian làm việc</label>
+              <label class="form-label" for="onb-ws-name">Tên team</label>
               <input class="form-control" id="onb-ws-name" maxlength="150" placeholder="VD: Nhóm Đồ Án Web, Studio A..." required>
             </div>
             <div>
               <label class="form-label" for="onb-ws-desc">Mô tả ngắn (tùy chọn)</label>
               <textarea class="form-control" id="onb-ws-desc" rows="2" placeholder="Mục tiêu hoặc lĩnh vực hoạt động của nhóm..."></textarea>
             </div>
-            <button type="submit" class="btn btn-primary">Tạo Team &amp; Bắt đầu <i class="bi bi-arrow-right ms-1"></i></button>
+            <button type="submit" class="btn btn-primary">Tạo team <i class="bi bi-arrow-right ms-1"></i></button>
           </form>
         </section>
 
@@ -76,8 +76,8 @@ export function renderEmptyProjectPrompt() {
           <div class="d-flex align-items-center gap-2 mb-2">
             <span class="stat-icon blue"><i class="bi bi-envelope-open-fill"></i></span>
             <div>
-              <h3 class="panel-title mb-0">Tham gia Team qua lời mời</h3>
-              <p class="panel-subtitle mb-0">Nhập mã lời mời (Token) được đồng đội gửi cho bạn.</p>
+              <h3 class="panel-title mb-0">Tham gia team</h3>
+              <p class="panel-subtitle mb-0">Nhập mã lời mời từ đồng đội.</p>
             </div>
           </div>
           <form id="onboarding-invite-check-form" class="mt-3 d-flex gap-2">
@@ -88,7 +88,7 @@ export function renderEmptyProjectPrompt() {
             ${inv ? renderInvitePreviewCard(inv, state.pendingInviteToken) : ""}
             ${(state.myPendingInvitations || []).length ? `<div class="d-grid gap-2 ${inv ? "mt-2" : ""}">
               ${state.myPendingInvitations.map(pi => renderInvitePreviewCard(pi, null)).join("")}
-            </div>` : (!inv ? `<div class="small text-muted">Hoặc mở trực tiếp đường dẫn lời mời <code>/app/?invite=...</code> do chủ nhóm gửi.</div>` : "")}
+            </div>` : ""}
           </div>
         </section>
       </div>`;
@@ -98,8 +98,8 @@ export function renderEmptyProjectPrompt() {
   return `<div class="panel p-5 text-center">
     <h3 class="mb-2">Team "${esc(ws.name)}" chưa có dự án nào</h3>
     <p class="text-muted mb-3">${canCreatePrj
-      ? "Hãy tạo dự án đầu tiên để thiết lập Product Backlog, Sprint và bảng Kanban, hoặc mời thêm thành viên vào Team."
-      : "Hãy chờ Workspace Owner / Admin tạo dự án và phân quyền cho bạn."}</p>
+      ? "Tạo dự án đầu tiên hoặc mời thêm thành viên."
+      : "Liên hệ quản trị viên team để được thêm vào dự án."}</p>
     <div class="d-flex justify-content-center gap-2 flex-wrap">
       ${canCreatePrj ? `<button class="btn btn-primary" id="empty-create-project"><i class="bi bi-plus-lg me-1"></i>Tạo dự án đầu tiên</button>` : ""}
       <button class="btn btn-light" id="empty-manage-team"><i class="bi bi-people me-1"></i>Thành viên &amp; Lời mời</button>
@@ -167,7 +167,7 @@ export function renderOverview() {
   const firstName = (state.user?.fullName || "bạn").split(" ").slice(-1)[0];
 
   if (!prj) {
-    return `${pageHeading(today, `Xin chào, ${esc(firstName)} <span class='wave'>✦</span>`, "Bắt đầu bằng việc tạo không gian làm việc và dự án đầu tiên.")}${renderEmptyProjectPrompt()}`;
+    return `${pageHeading(today, `Xin chào, ${esc(firstName)} <span class='wave'>✦</span>`, "Bắt đầu cùng nhóm của bạn.")}${renderEmptyProjectPrompt()}`;
   }
 
   const ov = state.overviewData;
@@ -239,34 +239,10 @@ export function renderOverview() {
       </div>
     </section>`;
 
-  return `${pageHeading(today, `Xin chào, ${esc(firstName)} <span class='wave'>✦</span>`, `Dự án đang chọn: <strong>${esc(prj.name)} (${esc(prj.projectKey)})</strong> · Vai trò của bạn: <span class="badge-role">${esc(roleLabels[currentProjectRole()] || currentProjectRole())}</span>`, `<button class="btn btn-light" data-view="board"><i class="bi bi-kanban me-1"></i>Bảng công việc</button>${createTaskButton()}`)}
-    <div class="stats-grid">
-      <article class="stat-card"><div class="stat-top"><span>Công việc đang mở</span><span class="stat-icon violet"><i class="bi bi-check2-square"></i></span></div><div class="stat-value">${openCount}<span class="stat-change">/ ${total} tổng</span></div><div class="stat-foot">${ov?.overdueTasks || 0} công việc quá hạn</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Đang thực hiện</span><span class="stat-icon blue"><i class="bi bi-arrow-repeat"></i></span></div><div class="stat-value">${inProgress}</div><div class="stat-foot">Trên Bảng công việc</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Chờ PM duyệt</span><span class="stat-icon orange"><i class="bi bi-eye"></i></span></div><div class="stat-value">${inReview}<span class="stat-change" style="color:#e99a57">Chờ duyệt</span></div><div class="stat-foot">Cần PM kiểm tra nội dung</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Đã hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${done}<span class="stat-change">${pct}%</span></div><div class="stat-foot">Đã được PM duyệt Done</div></article>
-    </div>
-    <div class="dashboard-grid">
-      ${progressPanelHtml}
-      <section class="panel activity-panel">
-        <div class="panel-header"><div><h2 class="panel-title">Hoạt động gần đây</h2><p class="panel-subtitle">Cập nhật tự động</p></div></div>
-        <div class="activity-list">
-          ${state.activities.length ? state.activities.map(a => `
-            <div class="activity-item">
-              <span class="activity-avatar initial">${esc(initials(a.actor?.fullName || "SY"))}</span>
-              <div class="activity-copy">
-                <strong>${esc(a.actor?.fullName || "Hệ thống")}</strong> ${esc(formatActivityLabel(a.actionType))} ${a.taskCode ? `<strong>${esc(a.taskCode)}</strong>` : ""}
-                <time>${formatDateTime(a.createdAt)}</time>
-              </div>
-            </div>`).join("") : `<div class="p-3 text-muted small">Chưa có hoạt động nào.</div>`}
-        </div>
-      </section>
-    </div>
-    ${renderMlRiskPanel()}
-    <section class="projects-section">
+  const projectSection = `<section class="projects-section">
       <div class="panel-header px-0 pt-3 pb-3">
-        <div><h2 class="panel-title">Dự án trong ${esc(currentWorkspace()?.name || "Workspace")}</h2><p class="panel-subtitle">Nhấn vào dự án để mở nhanh Bảng công việc</p></div>
-        <button class="text-link" id="overview-new-project">+ Tạo dự án mới</button>
+        <h2 class="panel-title">Dự án của bạn</h2>
+        <button class="text-link" id="overview-new-project">+ Tạo dự án</button>
       </div>
       <div class="project-grid">
         ${state.projects.map((p, i) => {
@@ -290,6 +266,35 @@ export function renderOverview() {
         }).join("")}
       </div>
     </section>`;
+
+  return `${pageHeading(today, `Xin chào, ${esc(firstName)} <span class='wave'>✦</span>`, `${esc(prj.name)} · ${esc(roleLabels[currentProjectRole()] || currentProjectRole())}`, `<button class="btn btn-light" data-view="board"><i class="bi bi-kanban me-1"></i>Bảng công việc</button>${createTaskButton()}`)}
+    ${projectSection}
+    <details class="workspace-details" data-workspace-details="overview">
+      <summary>Tiến độ và hoạt động <span>${openCount} việc đang mở · ${inReview} chờ duyệt</span></summary>
+    <div class="stats-grid">
+      <article class="stat-card"><div class="stat-top"><span>Công việc đang mở</span><span class="stat-icon violet"><i class="bi bi-check2-square"></i></span></div><div class="stat-value">${openCount}<span class="stat-change">/ ${total} tổng</span></div><div class="stat-foot">${ov?.overdueTasks || 0} công việc quá hạn</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Đang thực hiện</span><span class="stat-icon blue"><i class="bi bi-arrow-repeat"></i></span></div><div class="stat-value">${inProgress}</div><div class="stat-foot">Trên Bảng công việc</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Chờ PM duyệt</span><span class="stat-icon orange"><i class="bi bi-eye"></i></span></div><div class="stat-value">${inReview}<span class="stat-change" style="color:#e99a57">Chờ duyệt</span></div><div class="stat-foot">Cần PM kiểm tra nội dung</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Đã hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${done}<span class="stat-change">${pct}%</span></div><div class="stat-foot">Đã được PM duyệt Done</div></article>
+    </div>
+    <div class="dashboard-grid">
+      ${progressPanelHtml}
+      <section class="panel activity-panel">
+        <div class="panel-header"><div><h2 class="panel-title">Hoạt động gần đây</h2><p class="panel-subtitle">Cập nhật tự động</p></div></div>
+        <div class="activity-list">
+          ${state.activities.length ? state.activities.map(a => `
+            <div class="activity-item">
+              <span class="activity-avatar initial">${esc(initials(a.actor?.fullName || "SY"))}</span>
+              <div class="activity-copy">
+                <strong>${esc(a.actor?.fullName || "Hệ thống")}</strong> ${esc(formatActivityLabel(a.actionType))} ${a.taskCode ? `<strong>${esc(a.taskCode)}</strong>` : ""}
+                <time>${formatDateTime(a.createdAt)}</time>
+              </div>
+            </div>`).join("") : `<div class="p-3 text-muted small">Chưa có hoạt động nào.</div>`}
+        </div>
+      </section>
+    </div>
+    ${renderMlRiskPanel()}
+    </details>`;
 }
 
 export function formatActivityLabel(action) {

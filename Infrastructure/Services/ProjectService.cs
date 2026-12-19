@@ -216,7 +216,7 @@ public class ProjectService
         var access = await _permissions.EnsureProjectRoleAsync(userId, projectId, ProjectRole.ProjectManager, requireWrite: true, ct);
         if (req.StartDate.HasValue && req.EndDate.HasValue && req.EndDate < req.StartDate)
         {
-            throw new ValidationAppException("Ngày kết thúc dự án phải >= ngày bắt đầu (BR-03).");
+            throw new ValidationAppException("Ngày kết thúc dự án phải >= ngày bắt đầu.");
         }
 
         access.Project.Name = req.Name.Trim();
@@ -344,7 +344,7 @@ public class ProjectService
 
         if (!inWorkspace)
         {
-            throw new ValidationAppException("Người dùng chưa thuộc Workspace nên không thể thêm vào dự án (BR-02).");
+            throw new ValidationAppException("Người dùng chưa thuộc Workspace nên không thể thêm vào dự án.");
         }
 
         if (await _db.ProjectMembers.AnyAsync(pm => pm.ProjectId == projectId && pm.UserId == req.UserId, ct))
@@ -537,7 +537,7 @@ public class ProjectService
         if (col.IsSystemColumn)
         {
             throw new ValidationAppException(
-                $"Không thể xóa cột hệ thống '{col.Name}' (In Review / Done được bảo vệ theo BR-09).",
+                $"Không thể xóa cột hệ thống '{col.Name}' (In Review / Done được bảo vệ).",
                 ErrorCodes.SystemColumnProtected);
         }
 
@@ -547,7 +547,7 @@ public class ProjectService
             if (!targetColumnId.HasValue || targetColumnId.Value == columnId)
             {
                 throw new ValidationAppException(
-                    "Cột đang chứa công việc. Vui lòng chỉ định cột đích (targetColumnId) để chuyển công việc trước khi xóa (BR-09).",
+                    "Cột đang chứa công việc. Vui lòng chỉ định cột đích (targetColumnId) để chuyển công việc trước khi xóa.",
                     ErrorCodes.TargetColumnRequired);
             }
 

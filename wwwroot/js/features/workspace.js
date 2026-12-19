@@ -107,7 +107,7 @@ export function updateRoleCard() {
   badge.textContent = roleLabels[role] || role;
   if (!hint) return;
   if (prj.status === "Archived") {
-    hint.textContent = "Dự án đang lưu trữ (Archived) — chế độ Chỉ đọc (BR-14).";
+    hint.textContent = "Dự án đã lưu trữ — chỉ có thể xem.";
   } else if (role === "ProjectManager") {
     hint.textContent = "Quyền PM: Quản lý Kanban và Duyệt/Từ chối công việc Chờ duyệt.";
   } else if (role === "TeamMember") {

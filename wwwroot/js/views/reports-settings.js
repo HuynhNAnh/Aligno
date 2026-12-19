@@ -109,13 +109,13 @@ export function renderSettings() {
   return `${pageHeading(
     esc(prj.name.toUpperCase()),
     "Cài đặt dự án",
-    "Quản lý cấu hình chung, lưu trữ (BR-14), phân quyền thành viên (UC-15), cột Kanban/WIP (UC-21) và bộ nhãn (UC-27).",
+    "Quản lý cài đặt, thành viên, cột và nhãn của dự án.",
     pm ? (archived
       ? `<button class="btn btn-success" id="btn-restore-project"><i class="bi bi-arrow-counterclockwise me-1"></i>Khôi phục dự án</button>`
       : `<button class="btn btn-outline-warning" id="btn-archive-project"><i class="bi bi-archive me-1"></i>Lưu trữ (Archive)</button>`) : ""
   )}
   ${archived ? `<div class="alert alert-warning d-flex align-items-center justify-content-between py-2 px-3 mb-3 small">
-    <span><i class="bi bi-lock-fill me-1"></i><strong>Dự án đang ở trạng thái Archived (BR-14).</strong> Toàn bộ thao tác ghi đang bị khóa ở chế độ Chỉ đọc.</span>
+    <span><i class="bi bi-lock-fill me-1"></i><strong>Dự án đã lưu trữ.</strong> Bạn chỉ có thể xem, không thể chỉnh sửa.</span>
     ${pm ? `<button class="btn btn-sm btn-success" id="btn-restore-project-banner">Khôi phục ngay</button>` : ""}
   </div>` : ""}
 
@@ -167,7 +167,7 @@ export function renderSettings() {
     <!-- 2. Project Members RBAC (UC-15, BR-02, BR-10) -->
     <section class="panel">
       <div class="panel-header">
-        <div><h2 class="panel-title">Thành viên dự án (${state.projectMembers.length})</h2><p class="panel-subtitle">Chỉ thêm thành viên đã thuộc Workspace (BR-02); gỡ thành viên chuyển Task chưa Done về Unassigned (BR-10)</p></div>
+        <div><h2 class="panel-title">Thành viên dự án (${state.projectMembers.length})</h2><p class="panel-subtitle">Chỉ thêm thành viên của team. Khi gỡ thành viên, công việc chưa hoàn tất sẽ không còn người phụ trách.</p></div>
       </div>
       <div class="backlog-table-wrap">
         <table class="backlog-table">
@@ -207,7 +207,7 @@ export function renderSettings() {
     <!-- 3. Kanban Columns & WIP Limits (UC-21, BR-09) -->
     <section class="panel">
       <div class="panel-header">
-        <div><h2 class="panel-title">Cột Kanban &amp; Giới hạn WIP (${cols.length})</h2><p class="panel-subtitle">2 cột lõi In Review &amp; Done được bảo vệ không thể xóa (BR-09)</p></div>
+        <div><h2 class="panel-title">Cột Kanban &amp; Giới hạn WIP (${cols.length})</h2><p class="panel-subtitle">Không thể xóa cột Chờ duyệt và Hoàn tất.</p></div>
       </div>
       <div class="backlog-table-wrap">
         <table class="backlog-table">
@@ -223,13 +223,13 @@ export function renderSettings() {
               <td>
                 <span class="d-inline-block rounded-circle me-1" style="width:8px;height:8px;background:${esc(c.colorHex || "#635bff")}"></span>
                 <strong>${esc(c.name)}</strong>
-                ${c.isSystemColumn ? `<span class="badge bg-warning-subtle text-warning ms-1">Hệ thống · BR-09</span>` : ""}
+                ${c.isSystemColumn ? `<span class="badge bg-warning-subtle text-warning ms-1">Hệ thống</span>` : ""}
               </td>
               <td>${esc(c.columnCategory)}</td>
               <td>${c.wipLimit ?? "Không giới hạn"}</td>
               ${canWrite ? `<td>
                 <button type="button" class="btn btn-sm btn-light" data-edit-col="${esc(c.id)}" data-col-name="${esc(c.name)}" data-col-wip="${c.wipLimit ?? ""}" data-col-color="${esc(c.colorHex || "#3B82F6")}" title="Sửa tên/WIP"><i class="bi bi-pencil"></i></button>
-                <button type="button" class="btn btn-sm btn-outline-danger ms-1" data-delete-col="${esc(c.id)}" data-col-sys="${c.isSystemColumn}" title="${c.isSystemColumn ? "Cột hệ thống được bảo vệ (BR-09)" : "Xóa cột tùy chỉnh"}"><i class="bi bi-trash"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-danger ms-1" data-delete-col="${esc(c.id)}" data-col-sys="${c.isSystemColumn}" title="${c.isSystemColumn ? "Cột hệ thống được bảo vệ" : "Xóa cột tùy chỉnh"}"><i class="bi bi-trash"></i></button>
               </td>` : ""}
             </tr>`).join("")}
           </tbody>

@@ -168,7 +168,7 @@ public class AdminService
                 .CountAsync(u => u.Id != targetUserId && u.SystemRole == SystemRole.SystemAdmin && u.Status == UserStatus.Active, ct);
             if (otherActiveAdmins == 0)
             {
-                throw new ValidationAppException("Không thể khóa Quản trị viên Hệ thống đang hoạt động cuối cùng (BR-ADMIN-01).");
+                throw new ValidationAppException("Không thể khóa Quản trị viên Hệ thống đang hoạt động cuối cùng.");
             }
         }
 
@@ -249,7 +249,7 @@ public class AdminService
                 .CountAsync(u => u.Id != targetUserId && u.SystemRole == SystemRole.SystemAdmin && u.Status == UserStatus.Active, ct);
             if (otherActiveAdmins == 0)
             {
-                throw new ValidationAppException("Không thể hạ quyền Quản trị viên Hệ thống đang hoạt động cuối cùng (BR-ADMIN-01).");
+                throw new ValidationAppException("Không thể hạ quyền Quản trị viên Hệ thống đang hoạt động cuối cùng.");
             }
         }
 

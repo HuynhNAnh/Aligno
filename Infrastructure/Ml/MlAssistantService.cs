@@ -719,7 +719,7 @@ public partial class MlAssistantService
 
         var reply = pending.Count == 0
             ? "Hiện không có công việc nào đang nằm ở cột Chờ PM duyệt (In Review)."
-            : $"Hiện có {pending.Count} công việc đang chờ Project Manager kiểm duyệt để chuyển sang Done (BR-04). Bấm trực tiếp từng thẻ bên dưới để xem minh chứng và duyệt:";
+            : $"Hiện có {pending.Count} công việc đang chờ Project Manager kiểm duyệt để chuyển sang Done. Bấm trực tiếp từng thẻ bên dưới để xem minh chứng và duyệt:";
 
         var cards = pending.Take(5).Select(t => new AssistantCardDto(
             $"{t.TaskCode} · {t.Title}",

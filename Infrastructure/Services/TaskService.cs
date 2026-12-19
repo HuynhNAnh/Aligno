@@ -219,7 +219,7 @@ public class TaskService
             column = await _db.BoardColumns.FirstOrDefaultAsync(c => c.Id == req.ColumnId.Value && c.ProjectId == projectId, ct)
                      ?? throw new NotFoundException("Không tìm thấy cột Kanban.");
             if (column.ColumnCategory == ColumnCategory.Done && !access.IsPmOrAbove)
-                throw new ForbiddenException("Thành viên không được tạo công việc trực tiếp ở cột Done (BR-04).", ErrorCodes.ReviewRequired);
+                throw new ForbiddenException("Thành viên không được tạo công việc trực tiếp ở cột Done.", ErrorCodes.ReviewRequired);
         }
         else
         {
@@ -377,7 +377,7 @@ public class TaskService
         var access = await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Công việc thuộc Sprint đã hoàn tất và đã bị khóa chỉnh sửa (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc thuộc Sprint đã hoàn tất và đã bị khóa chỉnh sửa.", ErrorCodes.TaskLocked);
 
         ApplyRowVersionCheck(task, req.RowVersion);
 
@@ -459,7 +459,7 @@ public class TaskService
         var access = await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Công việc đã bị khóa chỉnh sửa (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc đã bị khóa chỉnh sửa.", ErrorCodes.TaskLocked);
 
         ApplyRowVersionCheck(task, req.RowVersion);
 
@@ -520,7 +520,7 @@ public class TaskService
         var access = await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.ProjectManager, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Không thể xóa công việc đã hoàn tất trong Sprint đã đóng (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Không thể xóa công việc đã hoàn tất trong Sprint đã đóng.", ErrorCodes.TaskLocked);
 
         task.IsDeleted = true;
         task.DeletedAt = DateTime.UtcNow;
@@ -556,7 +556,7 @@ public class TaskService
         var access = await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Công việc thuộc Sprint đã đóng, không thể di chuyển (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc thuộc Sprint đã đóng, không thể di chuyển.", ErrorCodes.TaskLocked);
 
         ApplyRowVersionCheck(task, req.RowVersion);
 
@@ -567,7 +567,7 @@ public class TaskService
         if (targetCol.ColumnCategory == ColumnCategory.Done && !access.IsPmOrAbove)
         {
             throw new ForbiddenException(
-                "Thành viên không được chuyển trực tiếp công việc sang Done. Vui lòng chuyển sang In Review để PM kiểm duyệt (BR-04).",
+                "Thành viên không được chuyển trực tiếp công việc sang Done. Vui lòng chuyển sang In Review để PM kiểm duyệt.",
                 ErrorCodes.ReviewRequired);
         }
 
@@ -576,7 +576,7 @@ public class TaskService
         if (targetCol.ColumnCategory == ColumnCategory.Done && task.Status != WorkTaskStatus.InReview && task.Status != WorkTaskStatus.Done)
         {
             throw new ForbiddenException(
-                "Công việc cần đi qua trạng thái In Review trước khi được PM phê duyệt sang Done (BR-04).",
+                "Công việc cần đi qua trạng thái In Review trước khi được PM phê duyệt sang Done.",
                 ErrorCodes.ReviewRequired);
         }
 
@@ -711,7 +711,7 @@ public class TaskService
         var access = await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Công việc đã bị khóa (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc đã bị khóa.", ErrorCodes.TaskLocked);
 
         if (task.Status is WorkTaskStatus.Done or WorkTaskStatus.Cancelled)
             throw new ValidationAppException("Không thể nộp duyệt công việc đã Done hoặc Cancelled.", ErrorCodes.InvalidStatusTransition);
@@ -775,10 +775,10 @@ public class TaskService
         var access = await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.ProjectManager, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Công việc đã bị khóa (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc đã bị khóa.", ErrorCodes.TaskLocked);
 
         if (task.Status != WorkTaskStatus.InReview)
-            throw new ValidationAppException("Chỉ có thể phê duyệt công việc đang ở trạng thái In Review (BR-04).", ErrorCodes.InvalidStatusTransition);
+            throw new ValidationAppException("Chỉ có thể phê duyệt công việc đang ở trạng thái In Review.", ErrorCodes.InvalidStatusTransition);
 
         ApplyRowVersionCheck(task, req?.RowVersion);
 
@@ -882,16 +882,16 @@ public class TaskService
         var access = await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.ProjectManager, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Công việc đã bị khóa (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc đã bị khóa.", ErrorCodes.TaskLocked);
 
         if (task.Status != WorkTaskStatus.InReview)
-            throw new ValidationAppException("Chỉ có thể từ chối công việc đang ở trạng thái In Review (BR-04).", ErrorCodes.InvalidStatusTransition);
+            throw new ValidationAppException("Chỉ có thể từ chối công việc đang ở trạng thái In Review.", ErrorCodes.InvalidStatusTransition);
 
         // BR-04: Mandatory reject reason
         if (string.IsNullOrWhiteSpace(req.ReviewNote))
         {
             throw new ValidationAppException(
-                "Bắt buộc nhập lý do từ chối (reviewNote) khi yêu cầu chỉnh sửa lại công việc (BR-04).",
+                "Bắt buộc nhập lý do từ chối (reviewNote) khi yêu cầu chỉnh sửa lại công việc.",
                 ErrorCodes.RejectReasonRequired);
         }
 
@@ -1003,7 +1003,7 @@ public class TaskService
         var access = await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.ProjectManager, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Không thể mở lại công việc thuộc Sprint đã đóng (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Không thể mở lại công việc thuộc Sprint đã đóng.", ErrorCodes.TaskLocked);
 
         if (task.Status != WorkTaskStatus.Done)
             throw new ValidationAppException("Chỉ có thể mở lại công việc đang ở trạng thái Done.", ErrorCodes.InvalidStatusTransition);
@@ -1077,7 +1077,7 @@ public class TaskService
         var access = await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Công việc đã bị khóa (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc đã bị khóa.", ErrorCodes.TaskLocked);
 
         if (req.AssigneeId.HasValue)
             await ValidateAssigneeAsync(access.Project, req.AssigneeId.Value, ct);
@@ -1109,7 +1109,7 @@ public class TaskService
         var access = await _permissions.EnsureProjectRoleAsync(userId, subtask.Task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (subtask.Task.IsLocked)
-            throw new ForbiddenException("Công việc đã bị khóa (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc đã bị khóa.", ErrorCodes.TaskLocked);
 
         if (!string.IsNullOrWhiteSpace(req.Title)) subtask.Title = req.Title.Trim();
         if (req.IsCompleted.HasValue)
@@ -1139,7 +1139,7 @@ public class TaskService
         await _permissions.EnsureProjectRoleAsync(userId, subtask.Task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (subtask.Task.IsLocked)
-            throw new ForbiddenException("Công việc đã bị khóa (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc đã bị khóa.", ErrorCodes.TaskLocked);
 
         _db.Subtasks.Remove(subtask);
         await _db.SaveChangesAsync(ct);
@@ -1154,7 +1154,7 @@ public class TaskService
         await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Công việc đã bị khóa (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc đã bị khóa.", ErrorCodes.TaskLocked);
 
         if (req.DependsOnTaskId == taskId)
             throw new ValidationAppException("Công việc không thể tự phụ thuộc vào chính nó.");
@@ -1257,7 +1257,7 @@ public class TaskService
         if (wsRole is WorkspaceRole.Owner or WorkspaceRole.Admin) return;
 
         throw new ValidationAppException(
-            "Chỉ có thể phân công công việc cho Project Manager hoặc Team Member của dự án (không giao cho Viewer - BR-02).",
+            "Chỉ có thể phân công công việc cho Project Manager hoặc Team Member của dự án (không giao cho Viewer).",
             ErrorCodes.InvalidAssignee);
     }
 
@@ -1285,7 +1285,7 @@ public class TaskService
             _db.ChangeTracker.Clear();
             var latest = await GetTaskDetailAsync(userId, taskId, ct);
             throw new ConflictException(
-                "Công việc vừa được thành viên khác cập nhật (xung đột RowVersion - BR-08). Vui lòng đồng bộ lại dữ liệu mới nhất.",
+                "Công việc vừa được thành viên khác cập nhật (xung đột RowVersion). Vui lòng đồng bộ lại dữ liệu mới nhất.",
                 ErrorCodes.ConcurrencyConflict,
                 latest);
         }

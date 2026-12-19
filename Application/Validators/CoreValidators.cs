@@ -85,7 +85,7 @@ public class CreateSprintRequestValidator : AbstractValidator<CreateSprintReques
         RuleFor(x => x.Name).NotEmpty().MaximumLength(120);
         RuleFor(x => x.Goal).MaximumLength(1000);
         RuleFor(x => x.EndDate).GreaterThan(x => x.StartDate)
-            .WithMessage("Ngày kết thúc Sprint phải lớn hơn ngày bắt đầu (BR-03).");
+            .WithMessage("Ngày kết thúc Sprint phải lớn hơn ngày bắt đầu.");
     }
 }
 
@@ -96,7 +96,7 @@ public class UpdateSprintRequestValidator : AbstractValidator<UpdateSprintReques
         RuleFor(x => x.Name).NotEmpty().MaximumLength(120);
         RuleFor(x => x.Goal).MaximumLength(1000);
         RuleFor(x => x.EndDate).GreaterThan(x => x.StartDate)
-            .WithMessage("Ngày kết thúc Sprint phải lớn hơn ngày bắt đầu (BR-03).");
+            .WithMessage("Ngày kết thúc Sprint phải lớn hơn ngày bắt đầu.");
     }
 }
 
@@ -109,7 +109,7 @@ public class CreateTaskRequestValidator : AbstractValidator<CreateTaskRequest>
         RuleFor(x => x.EstimateHours).GreaterThanOrEqualTo(0).When(x => x.EstimateHours.HasValue);
         RuleFor(x => x.DueDate).GreaterThanOrEqualTo(x => x.StartDate!.Value)
             .When(x => x.StartDate.HasValue && x.DueDate.HasValue)
-            .WithMessage("Hạn chót công việc phải lớn hơn hoặc bằng ngày bắt đầu (BR-03).");
+            .WithMessage("Hạn chót công việc phải lớn hơn hoặc bằng ngày bắt đầu.");
     }
 }
 
@@ -122,7 +122,7 @@ public class UpdateTaskRequestValidator : AbstractValidator<UpdateTaskRequest>
         RuleFor(x => x.EstimateHours).GreaterThanOrEqualTo(0).When(x => x.EstimateHours.HasValue);
         RuleFor(x => x.DueDate).GreaterThanOrEqualTo(x => x.StartDate!.Value)
             .When(x => x.StartDate.HasValue && x.DueDate.HasValue)
-            .WithMessage("Hạn chót công việc phải lớn hơn hoặc bằng ngày bắt đầu (BR-03).");
+            .WithMessage("Hạn chót công việc phải lớn hơn hoặc bằng ngày bắt đầu.");
     }
 }
 

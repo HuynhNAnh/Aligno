@@ -249,7 +249,7 @@ public partial class CollaborationService
         await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (task.IsLocked)
-            throw new ForbiddenException("Công việc đã bị khóa, không thể tải lên tệp đính kèm (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc đã bị khóa, không thể tải lên tệp đính kèm.", ErrorCodes.TaskLocked);
 
         var stored = await _storage.SaveTaskAttachmentAsync(task.ProjectId, taskId, file, ct);
         var attachment = new TaskAttachment
@@ -311,7 +311,7 @@ public partial class CollaborationService
         var access = await _permissions.EnsureProjectRoleAsync(userId, attachment.Task.ProjectId, ProjectRole.TeamMember, requireWrite: true, ct);
 
         if (attachment.Task.IsLocked)
-            throw new ForbiddenException("Công việc đã bị khóa (BR-06).", ErrorCodes.TaskLocked);
+            throw new ForbiddenException("Công việc đã bị khóa.", ErrorCodes.TaskLocked);
 
         if (attachment.UploadedById != userId && !access.IsPmOrAbove)
             throw new ForbiddenException("Chỉ người tải lên hoặc PM mới được xóa tệp đính kèm.");

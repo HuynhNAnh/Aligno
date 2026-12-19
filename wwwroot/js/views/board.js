@@ -40,7 +40,7 @@ export function renderBoard() {
   return `${pageHeading(
     esc(prj.name.toUpperCase()),
     "Bảng công việc",
-    sprint ? `${esc(sprint.name)} · ${allTasks.length} công việc trên bảng.` : `${allTasks.length} công việc đang theo dõi · Kéo thả hoặc bấm nút để cập nhật trạng thái.`,
+    sprint ? `${esc(sprint.name)} · ${allTasks.length} công việc` : `${allTasks.length} công việc`,
     `<button class="btn btn-light" data-view="my-tasks"><i class="bi bi-check2-square me-1"></i>Việc của tôi</button>${createTaskButton()}`
   )}
   ${archived ? `<div class="alert alert-warning py-2 px-3 small mb-3"><i class="bi bi-lock-fill me-1"></i><strong>Dự án đang Lưu trữ (Archived).</strong> Toàn bộ thao tác chỉnh sửa đã khóa sang Chỉ đọc.</div>` : ""}
@@ -215,7 +215,12 @@ export function renderBacklog() {
 export function renderMyTasks() {
   const ws = currentWorkspace();
   if (!ws) return renderEmptyProjectPrompt();
-  const list = (state.myTasks || []).filter(t => t.workspaceId === ws.id);
+  const searchTerm = state.searchTerm.trim().toLowerCase();
+  const list = (state.myTasks || []).filter(t => {
+    if (t.workspaceId !== ws.id) return false;
+    if (!searchTerm) return true;
+    return `${t.taskCode} ${t.title} ${t.projectName} ${t.projectKey}`.toLowerCase().includes(searchTerm);
+  });
   const open = list.filter(t => t.status !== "Done" && t.status !== "Cancelled");
   const overdue = open.filter(t => t.isOverdue);
   const review = open.filter(t => t.status === "InReview");
@@ -232,13 +237,16 @@ export function renderMyTasks() {
     return true;
   });
 
-  return `${pageHeading(esc(ws.name.toUpperCase()), "Việc của tôi", `Các công việc được giao cho bạn trong Workspace <strong>${esc(ws.name)}</strong> · Liên kết đồng bộ với Bảng công việc.`, `<button class="btn btn-light" data-view="board"><i class="bi bi-kanban me-1"></i>Bảng công việc</button>${createTaskButton()}`)}
+  return `${pageHeading(esc(ws.name.toUpperCase()), "Việc của tôi", "Công việc được giao cho bạn.", `<button class="btn btn-light" data-view="board"><i class="bi bi-kanban me-1"></i>Bảng công việc</button>${createTaskButton()}`)}
+    <details class="workspace-details" data-workspace-details="my-tasks">
+      <summary>Thống kê <span>${open.length} việc đang mở · ${overdue.length} quá hạn</span></summary>
     <div class="stats-grid">
       <article class="stat-card"><div class="stat-top"><span>Cần xử lý</span><span class="stat-icon violet"><i class="bi bi-person-check"></i></span></div><div class="stat-value">${open.length - review.length}</div><div class="stat-foot">Cần làm / Đang thực hiện</div></article>
       <article class="stat-card"><div class="stat-top"><span>Quá hạn</span><span class="stat-icon orange"><i class="bi bi-alarm"></i></span></div><div class="stat-value">${overdue.length}</div><div class="stat-foot">Cần ưu tiên gấp</div></article>
       <article class="stat-card"><div class="stat-top"><span>Chờ PM duyệt</span><span class="stat-icon blue"><i class="bi bi-eye"></i></span></div><div class="stat-value">${review.length}</div><div class="stat-foot">Đã đánh dấu hoàn thành</div></article>
       <article class="stat-card"><div class="stat-top"><span>Đã hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${done.length}</div><div class="stat-foot">Đã được PM duyệt Done</div></article>
     </div>
+    </details>
     <section class="panel">
       <div class="panel-header flex-wrap gap-2">
         <div class="board-filter-bar">
