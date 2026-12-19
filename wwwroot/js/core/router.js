@@ -1,4 +1,4 @@
-import { scrollBehavior, state, viewTitles } from "./state.js";
+import { scrollBehavior, setMobileSidebarOpen, state, viewTitles } from "./state.js";
 import { loadCurrentViewData } from "../features/workspace.js";
 import { renderAdmin } from "../admin/admin-portal.js";
 import { renderBacklog, renderBoard, renderMyTasks } from "../views/board.js";
@@ -7,12 +7,37 @@ import { renderReports, renderSettings } from "../views/reports-settings.js";
 
 const workspaceDetailsState = new Map();
 
+function updateBoardBackground(isBoard) {
+  const content = document.getElementById("content-wrap");
+  const image = document.getElementById("board-background-image");
+  const board = state.boardData;
+  const url = isBoard && board?.projectId === state.activeProjectId ? board.backgroundImageUrl : null;
+  content.classList.toggle("board-background", isBoard);
+  if (!url) {
+    image.hidden = true;
+    image.removeAttribute("src");
+    return;
+  }
+  if (image.getAttribute("src") !== url) {
+    image.hidden = false;
+    image.setAttribute("src", url);
+  }
+  const warning = content.querySelector(".board-background-error");
+  if (warning) warning.hidden = !image.hidden;
+}
+
 export function render() {
   document.querySelectorAll("[data-workspace-details]").forEach(details => {
     workspaceDetailsState.set(details.dataset.workspaceDetails, details.open);
   });
   const isSysAdmin = state.user?.systemRole === "SystemAdmin";
+  const workspaceBreadcrumb = document.getElementById("breadcrumb-workspace");
+  document.getElementById("breadcrumb-project").disabled = isSysAdmin || !state.activeProjectId;
   if (isSysAdmin) {
+    updateBoardBackground(false);
+    delete workspaceBreadcrumb.dataset.view;
+    workspaceBreadcrumb.dataset.adminTab = "overview";
+    workspaceBreadcrumb.setAttribute("aria-label", "Về tổng quan quản trị");
     state.activeView = "admin";
     document.getElementById("view-content").innerHTML = renderAdmin();
     const adminTabTitles = {
@@ -25,7 +50,7 @@ export function render() {
       audits: "Nhật ký hệ thống"
     };
     const d = state.adminData?.dashboard;
-    document.getElementById("breadcrumb-workspace").textContent = "Aligno Admin";
+    workspaceBreadcrumb.textContent = "Aligno Admin";
     document.getElementById("breadcrumb-current").textContent = adminTabTitles[state.adminUi.activeTab] || "Quản trị hệ thống";
     const uCountEl = document.getElementById("admin-nav-users-count");
     const wCountEl = document.getElementById("admin-nav-ws-count");
@@ -39,6 +64,10 @@ export function render() {
     return;
   }
 
+  delete workspaceBreadcrumb.dataset.adminTab;
+  workspaceBreadcrumb.dataset.view = "overview";
+  workspaceBreadcrumb.setAttribute("aria-label", "Về tổng quan team");
+
   const renderers = {
     overview: renderOverview,
     board: renderBoard,
@@ -48,13 +77,8 @@ export function render() {
     settings: renderSettings,
     admin: renderAdmin
   };
-  const globalSearch = document.getElementById("global-search");
-  if (globalSearch) {
-    const isMyTasks = state.activeView === "my-tasks";
-    globalSearch.placeholder = isMyTasks ? "Tìm trong việc của tôi..." : "Tìm kiếm công việc (Enter)...";
-    globalSearch.setAttribute("aria-label", isMyTasks ? "Tìm trong việc của tôi" : "Tìm kiếm công việc");
-  }
   document.getElementById("view-content").innerHTML = (renderers[state.activeView] || renderOverview)();
+  updateBoardBackground(state.activeView === "board" && !!state.activeProjectId);
   document.querySelectorAll("[data-workspace-details]").forEach(details => {
     details.open = workspaceDetailsState.get(details.dataset.workspaceDetails) || false;
   });
@@ -77,8 +101,7 @@ export function render() {
 export async function setView(view) {
   if (!viewTitles[view]) return;
   state.activeView = view;
-  document.getElementById("sidebar").classList.remove("open");
-  document.getElementById("sidebar-backdrop").classList.remove("visible");
+  setMobileSidebarOpen(false);
   await loadCurrentViewData();
   render();
   window.scrollTo({ top: 0, behavior: scrollBehavior() });

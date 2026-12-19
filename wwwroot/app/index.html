@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="/css/site.css?v=20261219o" rel="stylesheet">
+  <link href="/css/site.css?v=20261219q" rel="stylesheet">
 </head>
 <body>
   <!-- Auth Overlay (Login / Register / Forgot Password — Real Account Flow) -->
@@ -124,6 +124,7 @@
         <span class="brand-mark"><i class="bi bi-intersect"></i></span>
         <span>aligno<span class="brand-period">.</span></span>
       </a>
+      <button type="button" class="sidebar-close-mobile icon-button" id="sidebar-close-mobile" aria-label="Đóng thanh bên" aria-controls="sidebar"><i class="bi bi-x-lg"></i></button>
 
       <div class="workspace-switcher-wrap user-only-chrome">
         <select id="workspace-select" class="form-select form-select-sm workspace-select" aria-label="Chọn Team / Workspace"></select>
@@ -193,14 +194,15 @@
 
     <main class="main-area">
       <header class="topbar">
-        <button class="mobile-menu icon-button" id="mobile-menu" aria-label="Mở menu"><i class="bi bi-list"></i></button>
-        <div class="breadcrumbs">
-          <span id="breadcrumb-workspace">Aligno</span>
-          <i class="bi bi-chevron-right user-only-chrome"></i>
-          <span id="breadcrumb-project" class="user-only-chrome">—</span>
-          <i class="bi bi-chevron-right"></i>
-          <strong id="breadcrumb-current">Tổng quan</strong>
-        </div>
+        <button type="button" class="sidebar-toggle icon-button" id="sidebar-toggle" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên" aria-controls="sidebar" aria-expanded="true"><i class="bi bi-layout-sidebar"></i></button>
+        <button type="button" class="mobile-menu icon-button" id="mobile-menu" aria-label="Mở thanh bên" aria-controls="sidebar" aria-expanded="false"><i class="bi bi-list"></i></button>
+        <nav class="breadcrumbs" aria-label="Đường dẫn">
+          <button type="button" id="breadcrumb-workspace" data-view="overview" aria-label="Về tổng quan team">Aligno</button>
+          <i class="bi bi-chevron-right user-only-chrome" aria-hidden="true"></i>
+          <button type="button" id="breadcrumb-project" class="user-only-chrome" data-view="board" aria-label="Về bảng công việc của dự án" disabled>—</button>
+          <i class="bi bi-chevron-right" aria-hidden="true"></i>
+          <strong id="breadcrumb-current" aria-current="page">Tổng quan</strong>
+        </nav>
         <div class="topbar-actions">
           <!-- Live Work Timer Pill -->
           <div id="topbar-timer" class="timer-pill d-none user-only-chrome">
@@ -214,12 +216,6 @@
           <button type="button" class="btn btn-sm btn-light topbar-new-team-btn user-only-chrome" id="btn-topbar-new-team" title="Tạo Team / Workspace mới">
             <i class="bi bi-plus-lg"></i><span>Tạo Team</span>
           </button>
-
-          <label class="search-box user-only-chrome">
-            <i class="bi bi-search"></i>
-            <input id="global-search" type="search" placeholder="Tìm kiếm công việc (Enter)..." aria-label="Tìm kiếm công việc">
-            <kbd>⌘ K</kbd>
-          </label>
 
           <div class="notif-wrap user-only-chrome">
             <button class="icon-button notification-button" id="btn-notifications" aria-label="Thông báo">
@@ -239,7 +235,8 @@
         </div>
       </header>
 
-      <div class="content-wrap">
+      <div class="content-wrap" id="content-wrap">
+        <img id="board-background-image" class="board-background-image" alt="" referrerpolicy="no-referrer" hidden>
         <section id="view-content" aria-live="polite"></section>
         <footer class="app-footer">
           <span>Cùng nhau tiến xa hơn.</span>

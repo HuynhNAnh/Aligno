@@ -28,7 +28,6 @@ export const state = {
   activeTimer: null,
   onlineUsers: [],
   activeView: "overview",
-  searchTerm: "",
   boardAssigneeFilter: "all",
   boardReviewOnly: false,
   myTasksStatusFilter: "all",
@@ -106,6 +105,12 @@ let toastInstance = null;
 
 export function scrollBehavior() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
+export function setMobileSidebarOpen(open) {
+  document.getElementById("sidebar").classList.toggle("open", open);
+  document.getElementById("sidebar-backdrop").classList.toggle("visible", open);
+  document.getElementById("mobile-menu").setAttribute("aria-expanded", String(open));
 }
 
 export function initToast(el, opts) {

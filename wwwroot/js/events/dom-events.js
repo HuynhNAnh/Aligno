@@ -1,4 +1,4 @@
-import { api, currentProject, currentWorkspace, esc, formatMinutes, handleError, modals, priorityLabels, rt, scrollBehavior, showToast, state } from "../core/state.js";
+import { api, currentProject, currentWorkspace, esc, formatMinutes, handleError, modals, priorityLabels, rt, scrollBehavior, setMobileSidebarOpen, showToast, state } from "../core/state.js";
 import { loadAdminData, openAdminAuditDetail, openAdminProjectDetail, openAdminUserDetail, openAdminWorkspaceDetail } from "../admin/admin-portal.js";
 import { loadCurrentViewData, loadMyTasksCount, loadNotifications, loadProjects, loadWorkspaces, openInviteDecisionModal, renderNotificationsChrome, selectProject, setActiveTimerState, startWorkTimer } from "../features/workspace.js";
 import { loginWithCredentials, logout, setAuthView, showAuthScreen, updateUserChrome } from "../features/auth.js";
@@ -291,15 +291,6 @@ export function wireDomEvents() {
       state.notifications.unreadCount = 0;
       renderNotificationsChrome();
     } catch (err) { handleError(err); }
-  });
-
-  // Search
-  document.getElementById("global-search").addEventListener("input", async e => {
-    state.searchTerm = e.target.value;
-    if (["board", "backlog", "my-tasks"].includes(state.activeView)) {
-      await loadCurrentViewData();
-      render();
-    }
   });
 
   // Create Task Submit
@@ -649,6 +640,7 @@ export function wireDomEvents() {
 
     const selectPrjBtn = e.target.closest("[data-select-project]");
     if (selectPrjBtn) {
+      setMobileSidebarOpen(false);
       await selectProject(selectPrjBtn.dataset.selectProject, true);
       return;
     }
@@ -857,8 +849,7 @@ export function wireDomEvents() {
     const adminTabBtn = e.target.closest("[data-admin-tab]");
     if (adminTabBtn) {
       state.adminUi.activeTab = adminTabBtn.dataset.adminTab;
-      document.getElementById("sidebar").classList.remove("open");
-      document.getElementById("sidebar-backdrop").classList.remove("visible");
+      setMobileSidebarOpen(false);
       await loadAdminData();
       render();
       window.scrollTo({ top: 0, behavior: scrollBehavior() });
@@ -1475,7 +1466,7 @@ export function wireDomEvents() {
     }
 
     const card = e.target.closest(".task-card");
-    if (card && !e.target.closest(".task-card-actions")) {
+    if (card) {
       await openTaskDetail(card.dataset.taskId);
     }
   });
@@ -2039,20 +2030,17 @@ export function wireDomEvents() {
     }
   });
 
-  // Mobile drawer & Ctrl+K shortcut
-  document.getElementById("mobile-menu").addEventListener("click", () => {
-    document.getElementById("sidebar").classList.add("open");
-    document.getElementById("sidebar-backdrop").classList.add("visible");
+  // Sidebar controls
+  document.getElementById("sidebar-toggle").addEventListener("click", e => {
+    const collapsed = document.getElementById("app-shell").classList.toggle("sidebar-collapsed");
+    const label = collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên";
+    e.currentTarget.setAttribute("aria-expanded", String(!collapsed));
+    e.currentTarget.setAttribute("aria-label", label);
+    e.currentTarget.title = label;
   });
-  document.getElementById("sidebar-backdrop").addEventListener("click", () => {
-    document.getElementById("sidebar").classList.remove("open");
-    document.getElementById("sidebar-backdrop").classList.remove("visible");
-  });
-  document.addEventListener("keydown", e => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-      e.preventDefault();
-      document.getElementById("global-search")?.focus();
-    }
-  });
+  document.getElementById("mobile-menu").addEventListener("click", () => setMobileSidebarOpen(true));
+  document.getElementById("sidebar-close-mobile").addEventListener("click", () => setMobileSidebarOpen(false));
+  document.getElementById("sidebar-backdrop").addEventListener("click", () => setMobileSidebarOpen(false));
+  window.matchMedia("(max-width: 650px)").addEventListener("change", () => setMobileSidebarOpen(false));
 }
 

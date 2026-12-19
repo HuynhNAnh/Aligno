@@ -309,9 +309,8 @@ export async function loadCurrentViewData() {
       setProjectRiskState(riskRes.data);
     } else if (state.activeView === "board") {
       if (!pid) return;
-      const q = state.searchTerm.trim() ? `?search=${encodeURIComponent(state.searchTerm.trim())}` : "";
       const [res, membersRes, riskRes] = await Promise.all([
-        api.get(`/projects/${pid}/board${q}`),
+        api.get(`/projects/${pid}/board`),
         api.get(`/projects/${pid}/members`).catch(() => ({ data: state.projectMembers })),
         api.get(`/projects/${pid}/ml/risks`).catch(() => ({ data: null }))
       ]);
@@ -330,8 +329,7 @@ export async function loadCurrentViewData() {
         return;
       }
       const wsParam = `workspaceId=${encodeURIComponent(state.activeWorkspaceId)}`;
-      const q = state.searchTerm.trim() ? `&search=${encodeURIComponent(state.searchTerm.trim())}` : "";
-      const res = await api.get(`/me/tasks?${wsParam}&page=1&pageSize=100${q}`);
+      const res = await api.get(`/me/tasks?${wsParam}&page=1&pageSize=100`);
       state.myTasks = res.data || [];
       document.getElementById("my-task-count").textContent = state.myTasks.filter(t => t.status !== "Done" && t.status !== "Cancelled").length;
     } else if (state.activeView === "reports") {

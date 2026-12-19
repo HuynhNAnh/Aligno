@@ -12,7 +12,6 @@ export function renderBoard() {
   const archived = bd?.isArchived || isProjectArchived();
 
   const dotByCat = cat => ({ ToDo: "todo-dot", InProgress: "progress-dot", InReview: "review-dot", Done: "done-dot" }[cat] || "todo-dot");
-  const inProgressCol = cols.find(cw => cw.column.columnCategory === "InProgress")?.column || null;
   const allTasks = cols.flatMap(cw => cw.tasks || []);
   const pendingReviewCount = cols
     .filter(cw => cw.column.columnCategory === "InReview")
@@ -44,6 +43,7 @@ export function renderBoard() {
     `<button class="btn btn-light" data-view="my-tasks"><i class="bi bi-check2-square me-1"></i>Việc của tôi</button>${createTaskButton()}`
   )}
   ${archived ? `<div class="alert alert-warning py-2 px-3 small mb-3"><i class="bi bi-lock-fill me-1"></i><strong>Dự án đang Lưu trữ (Archived).</strong> Toàn bộ thao tác chỉnh sửa đã khóa sang Chỉ đọc.</div>` : ""}
+  ${bd?.backgroundImageUrl ? `<p class="board-background-error" hidden>Không thể tải ảnh nền; đang dùng nền mặc định.</p>` : ""}
   <div class="board-toolbar">
     <div class="board-filter-bar">
       <select class="form-select form-select-sm" id="board-filter-assignee" style="width:190px" aria-label="Lọc theo thành viên">${assigneeOpts}</select>
@@ -68,9 +68,7 @@ export function renderBoard() {
       ${isPm && sprint && !archived ? `<button class="btn btn-sm btn-light" data-open-complete-sprint="${esc(sprint.id)}"><i class="bi bi-flag-fill me-1"></i>Đóng Sprint</button>` : ""}
     </div>
   </div>
-  <div class="board-canvas">
-    ${bd?.backgroundImageUrl ? `<img class="board-background-image" src="${esc(bd.backgroundImageUrl)}" alt="" referrerpolicy="no-referrer"><p class="board-background-error" hidden>Không thể tải ảnh nền; đang dùng nền mặc định.</p>` : ""}
-    <div class="board-grid" style="grid-template-columns: repeat(${Math.max(4, cols.length)}, minmax(200px, 1fr));">
+  <div class="board-grid" style="grid-template-columns: repeat(${Math.max(4, cols.length)}, minmax(200px, 1fr));">
     ${cols.map(colWrap => {
       const c = colWrap.column;
       const cTasks = (colWrap.tasks || []).filter(filterTask);
@@ -84,41 +82,20 @@ export function renderBoard() {
           ${c.wipLimit ? `<span class="column-limit">WIP ${c.wipLimit}</span>` : ""}
         </header>
         <div class="task-list">
-          ${cTasks.length ? cTasks.map(t => renderBoardCard(t, c.columnCategory, archived, isPm, role === "ProjectManager" || role === "TeamMember", inProgressCol?.id)).join("") : `<div class="task-empty">Chưa có công việc</div>`}
+          ${cTasks.length ? cTasks.map(t => renderBoardCard(t, c.columnCategory, archived, role === "ProjectManager" || role === "TeamMember")).join("") : `<div class="task-empty">Chưa có công việc</div>`}
         </div>
       </section>`;
     }).join("")}
-    </div>
   </div>`;
 }
 
-export function renderBoardCard(t, colCat, archived, isPm, isMember, inProgressColId) {
+export function renderBoardCard(t, colCat, archived, isMember) {
   const canDrag = isMember && !archived && !t.isLocked;
   const isOverdue = t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "Done";
   const assigneeName = t.assignee?.fullName || "Chưa gán";
   const assigneeIni = t.assignee ? initials(t.assignee.fullName) : "?";
   const typeIcon = t.taskType === "Story" ? "bookmark-star" : (t.taskType === "Bug" ? "bug" : "check2-square");
   const isHighlighted = state.highlightTaskId && state.highlightTaskId === t.id;
-
-  let quickBtns = "";
-  if (!archived && !t.isLocked) {
-    if (colCat === "InReview") {
-      if (isPm) {
-        quickBtns = `
-          <button type="button" class="task-action-btn approve" data-approve-task="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-check2-circle me-1"></i>Duyệt → Done</button>
-          <button type="button" class="task-action-btn reject" data-open-reject="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-x-lg me-1"></i>Từ chối</button>`;
-      } else {
-        quickBtns = `<span class="small text-warning fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Chờ PM duyệt nội dung</span>`;
-      }
-    } else if (colCat === "ToDo" && isMember) {
-      quickBtns = `
-        ${inProgressColId ? `<button type="button" class="task-action-btn start-work" data-start-task-col="${esc(inProgressColId)}" data-task-id="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-play-fill me-1"></i>Bắt đầu</button>` : ""}
-        <button type="button" class="task-action-btn complete-work" data-submit-review="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-check2-square me-1"></i>Hoàn thành</button>`;
-    } else if ((colCat === "InProgress" || colCat === "Blocked") && isMember) {
-      quickBtns = `
-        <button type="button" class="task-action-btn complete-work" data-submit-review="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-check2-square me-1"></i>Đánh dấu hoàn thành</button>`;
-    }
-  }
 
   const mlRisk = colCat !== "Done" && colCat !== "Cancelled" ? state.projectRiskMap[t.id] : null;
   const mlRiskTag = mlRisk && (mlRisk.delayRiskLevel === "High" || mlRisk.delayRiskLevel === "Medium")
@@ -144,7 +121,6 @@ export function renderBoardCard(t, colCat, archived, isPm, isMember, inProgressC
       <span class="task-due ${isOverdue ? "overdue" : ""}"><i class="bi bi-calendar3"></i>${formatDateShort(t.dueDate)}</span>
       <span class="task-assignee"><span class="avatar ${avatarClass(t.assignee?.id)}">${esc(assigneeIni)}</span>${esc(assigneeName)}</span>
     </div>
-    ${quickBtns ? `<div class="task-card-actions">${quickBtns}</div>` : ""}
   </article>`;
 }
 
@@ -153,7 +129,7 @@ export function renderBacklog() {
   if (!prj) return renderEmptyProjectPrompt();
   const bl = state.backlogData;
   const sprints = bl?.sprints || [];
-  const backlogTasks = (bl?.backlogTasks || []).filter(t => !state.searchTerm.trim() || `${t.taskCode} ${t.title}`.toLowerCase().includes(state.searchTerm.trim().toLowerCase()));
+  const backlogTasks = bl?.backlogTasks || [];
   const archived = isProjectArchived();
 
   const sprintOptions = sprints.map(s => `<option value="${esc(s.sprint.id)}">${esc(s.sprint.name)} (${esc(s.sprint.status)})</option>`).join("");
@@ -166,7 +142,7 @@ export function renderBacklog() {
   )}
   ${sprints.map(sw => {
     const sp = sw.sprint;
-    const sTasks = (sw.tasks || []).filter(t => !state.searchTerm.trim() || `${t.taskCode} ${t.title}`.toLowerCase().includes(state.searchTerm.trim().toLowerCase()));
+    const sTasks = sw.tasks || [];
     return `<section class="sprint-card-box">
       <div class="sprint-card-head">
         <div>
@@ -230,12 +206,7 @@ export function renderBacklog() {
 export function renderMyTasks() {
   const ws = currentWorkspace();
   if (!ws) return renderEmptyProjectPrompt();
-  const searchTerm = state.searchTerm.trim().toLowerCase();
-  const list = (state.myTasks || []).filter(t => {
-    if (t.workspaceId !== ws.id) return false;
-    if (!searchTerm) return true;
-    return `${t.taskCode} ${t.title} ${t.projectName} ${t.projectKey}`.toLowerCase().includes(searchTerm);
-  });
+  const list = (state.myTasks || []).filter(t => t.workspaceId === ws.id);
   const open = list.filter(t => t.status !== "Done" && t.status !== "Cancelled");
   const overdue = open.filter(t => t.isOverdue);
   const review = open.filter(t => t.status === "InReview");
