@@ -39,15 +39,20 @@
     openTaskId: null,
     openTaskDetail: null,
     editingTask: false,
+    projectRiskData: null,
+    projectRiskMap: {},
+    taskModalMlSuggestion: null,
     pendingInviteToken: null,
     pendingInviteInfo: null,
     adminData: null,
+    adminMlPlaygroundResult: null,
     adminUi: {
       activeTab: "overview",
       users: { search: "", status: "", role: "", page: 1 },
       workspaces: { search: "", status: "all", page: 1 },
       projects: { search: "", workspaceId: "", status: "all", page: 1 },
       announcements: { page: 1 },
+      ml: { historyPage: 1 },
       audits: { action: "", from: "", to: "", page: 1 }
     }
   };
@@ -356,13 +361,18 @@
     state.myTasksStatusFilter = "all";
     state.myTasksProjectFilter = "all";
     state.highlightTaskId = null;
+    state.projectRiskData = null;
+    state.projectRiskMap = {};
+    state.taskModalMlSuggestion = null;
     state.adminData = null;
+    state.adminMlPlaygroundResult = null;
     state.adminUi = {
       activeTab: "overview",
       users: { search: "", status: "", role: "", page: 1 },
       workspaces: { search: "", status: "all", page: 1 },
       projects: { search: "", workspaceId: "", status: "all", page: 1 },
       announcements: { page: 1 },
+      ml: { historyPage: 1 },
       audits: { action: "", from: "", to: "", page: 1 }
     };
     document.getElementById("app-shell").classList.remove("admin-portal-mode");
@@ -730,25 +740,29 @@
       if (state.activeView === "overview") {
         if (!pid) return;
         const hasBurndownSprint = state.sprints.some(s => s.status === "Active" || s.status === "Completed");
-        const [ov, act, bd, revTasks] = await Promise.all([
+        const [ov, act, bd, revTasks, riskRes] = await Promise.all([
           api.get(`/projects/${pid}/reports/overview`),
           api.get(`/projects/${pid}/activities?page=1&pageSize=8`),
           hasBurndownSprint ? api.get(`/projects/${pid}/reports/burndown`).catch(() => ({ data: null })) : Promise.resolve({ data: null }),
-          api.get(`/projects/${pid}/tasks?status=InReview&page=1&pageSize=8`).catch(() => ({ data: [] }))
+          api.get(`/projects/${pid}/tasks?status=InReview&page=1&pageSize=8`).catch(() => ({ data: [] })),
+          api.get(`/projects/${pid}/ml/risks`).catch(() => ({ data: null }))
         ]);
         state.overviewData = ov.data;
         state.activities = act.data || [];
         state.burndownData = bd.data;
         state.overviewReviewTasks = revTasks.data || [];
+        setProjectRiskState(riskRes.data);
       } else if (state.activeView === "board") {
         if (!pid) return;
         const q = state.searchTerm.trim() ? `?search=${encodeURIComponent(state.searchTerm.trim())}` : "";
-        const [res, membersRes] = await Promise.all([
+        const [res, membersRes, riskRes] = await Promise.all([
           api.get(`/projects/${pid}/board${q}`),
-          api.get(`/projects/${pid}/members`).catch(() => ({ data: state.projectMembers }))
+          api.get(`/projects/${pid}/members`).catch(() => ({ data: state.projectMembers })),
+          api.get(`/projects/${pid}/ml/risks`).catch(() => ({ data: null }))
         ]);
         state.boardData = res.data;
         state.projectMembers = membersRes.data || state.projectMembers;
+        setProjectRiskState(riskRes.data);
         updateRoleCard();
       } else if (state.activeView === "backlog") {
         if (!pid) return;
@@ -768,18 +782,20 @@
       } else if (state.activeView === "reports") {
         if (!pid) return;
         const hasBurndownSprint = state.sprints.some(s => s.status === "Active" || s.status === "Completed");
-        const [ov, bd, vel, wl, ts] = await Promise.all([
+        const [ov, bd, vel, wl, ts, riskRes] = await Promise.all([
           api.get(`/projects/${pid}/reports/overview`),
           hasBurndownSprint ? api.get(`/projects/${pid}/reports/burndown`).catch(() => ({ data: null })) : Promise.resolve({ data: null }),
           api.get(`/projects/${pid}/reports/velocity`),
           api.get(`/projects/${pid}/reports/workload`),
-          api.get(`/projects/${pid}/timesheet`)
+          api.get(`/projects/${pid}/timesheet`),
+          api.get(`/projects/${pid}/ml/risks`).catch(() => ({ data: null }))
         ]);
         state.overviewData = ov.data;
         state.burndownData = bd.data;
         state.velocityData = vel.data;
         state.workloadData = wl.data;
         state.timesheetData = ts.data;
+        setProjectRiskState(riskRes.data);
       } else if (state.activeView === "settings") {
         if (!pid) return;
         const [prjRes, membersRes, colsRes, labelsRes, wsMemRes] = await Promise.all([
@@ -941,6 +957,47 @@
     </div>`;
   }
 
+  function setProjectRiskState(data) {
+    state.projectRiskData = data || null;
+    const map = {};
+    (data?.tasks || []).forEach(item => { map[item.taskId] = item; });
+    state.projectRiskMap = map;
+  }
+
+  function renderMlRiskPanel() {
+    const r = state.projectRiskData;
+    if (!r || !r.mlEnabled || !r.modelsReady || !r.tasks || !r.tasks.length) return "";
+    const flagged = r.tasks.filter(t => t.delayRiskLevel !== "Low" || t.rejectionRiskLevel === "High");
+    const displayList = (flagged.length ? flagged : r.tasks).slice(0, 5);
+    return `
+      <section class="panel mb-3">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title"><i class="bi bi-cpu text-primary me-1"></i>Cảnh báo Rủi ro ML (ML.NET)</h2>
+            <p class="panel-subtitle">${r.highDelayRiskCount} nguy cơ trễ cao · ${r.mediumDelayRiskCount} trung bình · ${r.highRejectionRiskCount} nguy cơ bị từ chối duyệt · Chế độ: ${esc(r.dataMode)}</p>
+          </div>
+          <span class="ml-mode-badge ${esc(r.dataMode)}">${esc(r.modelVersion)}</span>
+        </div>
+        <div class="px-3 pb-3 d-grid gap-2">
+          ${displayList.map(item => {
+            const delayPct = Math.round((item.delayProbability || 0) * 100);
+            const rejPct = Math.round((item.rejectionProbability || 0) * 100);
+            const topReason = item.topReasons?.[0]?.label || "Đang theo dõi tiến độ";
+            return `<div class="ml-risk-row clickable-row" data-open-task="${esc(item.taskId)}">
+              <div class="min-w-0">
+                <div class="small"><strong>${esc(item.taskCode)}</strong> · ${esc(item.title)} ${item.assigneeName ? `<span class="text-muted">(${esc(item.assigneeName)})</span>` : ""}</div>
+                <div class="small text-muted text-truncate"><i class="bi bi-lightbulb me-1"></i>${esc(topReason)}</div>
+              </div>
+              <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                <span class="ml-risk-badge ${esc(item.delayRiskLevel)}" title="Xác suất trễ hạn">Trễ ${delayPct}%</span>
+                <span class="ml-risk-badge ${esc(item.rejectionRiskLevel)}" title="Xác suất bị PM từ chối">Từ chối ${rejPct}%</span>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+      </section>`;
+  }
+
   function renderOverview() {
     const prj = currentProject();
     const today = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()).toUpperCase();
@@ -1042,6 +1099,7 @@
           </div>
         </section>
       </div>
+      ${renderMlRiskPanel()}
       <section class="projects-section">
         <div class="panel-header px-0 pt-3 pb-3">
           <div><h2 class="panel-title">Dự án trong ${esc(currentWorkspace()?.name || "Workspace")}</h2><p class="panel-subtitle">Nhấn vào dự án để mở nhanh Bảng công việc</p></div>
@@ -1198,7 +1256,13 @@
       }
     }
 
+    const mlRisk = colCat !== "Done" && colCat !== "Cancelled" ? state.projectRiskMap[t.id] : null;
+    const mlRiskTag = mlRisk && (mlRisk.delayRiskLevel === "High" || mlRisk.delayRiskLevel === "Medium")
+      ? `<span class="ml-risk-badge ${esc(mlRisk.delayRiskLevel)}" title="ML dự báo trễ ${Math.round(mlRisk.delayProbability * 100)}% · Từ chối ${Math.round(mlRisk.rejectionProbability * 100)}%"><i class="bi bi-cpu"></i>Rủi ro ${Math.round(mlRisk.delayProbability * 100)}%</span>`
+      : "";
+
     const extraTags = [
+      mlRiskTag,
       ...(t.labels || []).map(l => `<span class="task-tag" style="background:${esc(l.colorHex)}18;color:${esc(l.colorHex)}">${esc(l.name)}</span>`),
       t.attachmentCount > 0 ? `<span class="task-tag tag-blue"><i class="bi bi-paperclip me-1"></i>${t.attachmentCount}</span>` : "",
       t.subtaskCount > 0 ? `<span class="task-tag"><i class="bi bi-list-check me-1"></i>${t.completedSubtaskCount}/${t.subtaskCount}</span>` : "",
@@ -1426,6 +1490,8 @@
         </div>
       </section>
     </div>` : ""}
+
+    ${renderMlRiskPanel()}
 
     <section class="panel mb-3">
       <div class="panel-header"><div><h2 class="panel-title">Phân bổ công việc theo thành viên</h2><p class="panel-subtitle">Chưa phân công: ${wl?.unassignedTasks || 0} việc</p></div></div>
@@ -1711,6 +1777,19 @@
         announcements: annRes.data || [],
         announcementsMeta: annRes.meta || null,
         activeWorkspaceOptions: wsOptsRes.data || []
+      };
+    } else if (ui.activeTab === "ml") {
+      const [dash, mlStatusRes, mlHistRes] = await Promise.all([
+        api.get("/admin/dashboard"),
+        api.get("/admin/ml/status"),
+        api.get(`/admin/ml/history?page=${ui.ml.historyPage || 1}&pageSize=10`)
+      ]);
+      state.adminData = {
+        ...prev,
+        dashboard: dash.data,
+        mlStatus: mlStatusRes.data || null,
+        mlHistory: mlHistRes.data || [],
+        mlHistoryMeta: mlHistRes.meta || null
       };
     } else if (ui.activeTab === "audits") {
       const p = new URLSearchParams({ page: String(ui.audits.page || 1), pageSize: "20" });
@@ -2093,6 +2172,158 @@
     </section>`;
   }
 
+  function renderAdminMlTab() {
+    const ml = state.adminData?.mlStatus;
+    const hist = state.adminData?.mlHistory || [];
+    const histMeta = state.adminData?.mlHistoryMeta;
+    const pg = state.adminMlPlaygroundResult;
+
+    const metricLabel = key => ({
+      auc: "AUC",
+      f1Score: "F1",
+      accuracy: "Accuracy",
+      precision: "Precision",
+      recall: "Recall",
+      macroAccuracy: "MacroAcc",
+      microAccuracy: "MicroAcc",
+      logLoss: "LogLoss",
+      maeHours: "MAE (giờ)",
+      rmseHours: "RMSE (giờ)",
+      rSquared: "R²"
+    }[key] || key);
+
+    const formatMetricVal = (k, v) => {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
+      const n = Number(v);
+      if (k === "maeHours" || k === "rmseHours") return `${n.toFixed(2)}g`;
+      if (k === "logLoss" || k === "rSquared") return n.toFixed(3);
+      return `${(n * 100).toFixed(1)}%`;
+    };
+
+    const modeLabels = {
+      ColdStartSynthetic: "Cold-Start (Bộ chuẩn nền)",
+      HybridBlended: "Hybrid (Thật 3x + Nền)",
+      RealDataOnly: "100% Dữ liệu thật",
+      Pending: "Đang khởi tạo..."
+    };
+
+    const models = ml?.models || [];
+    const realTasks = ml?.totalRealCompletedTasks || 0;
+    const hybridTarget = ml?.minRealSamplesForHybrid || 15;
+    const pureTarget = ml?.minRealSamplesForPureReal || 100;
+
+    return `
+      <section class="panel mb-3">
+        <div class="panel-header flex-wrap gap-2">
+          <div>
+            <h2 class="panel-title"><i class="bi bi-cpu-fill text-primary me-1"></i>Điều khiển &amp; Giám sát MLOps (ML.NET)</h2>
+            <p class="panel-subtitle">
+              Trạng thái: <strong class="${ml?.enabled ? "text-success" : "text-danger"}">${ml?.enabled ? "Đang bật toàn hệ thống" : "Đang tạm tắt"}</strong>
+              · Chế độ dữ liệu: <span class="ml-mode-badge ${esc(ml?.currentDataMode || "Pending")}">${esc(modeLabels[ml?.currentDataMode] || ml?.currentDataMode || "—")}</span>
+              · Task hoàn thành thật: <strong>${realTasks}</strong> (ngưỡng Hybrid: ${hybridTarget} · Pure Real: ${pureTarget})
+            </p>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm ${ml?.enabled ? "btn-outline-danger" : "btn-success"}" data-admin-ml-toggle="${ml?.enabled ? "false" : "true"}">
+              <i class="bi bi-${ml?.enabled ? "pause-circle" : "play-circle"} me-1"></i>${ml?.enabled ? "Tắt ML" : "Bật ML"}
+            </button>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-admin-ml-retrain" ${ml?.isTrainingInProgress ? "disabled" : ""}>
+              <i class="bi bi-arrow-repeat me-1"></i>${ml?.isTrainingInProgress ? "Đang huấn luyện..." : "Huấn luyện lại ngay"}
+            </button>
+          </div>
+        </div>
+        <div class="px-3 pb-3">
+          <form id="admin-ml-config-form" class="d-flex flex-wrap align-items-center gap-2 small mb-3 p-2 rounded bg-light border">
+            <span class="text-muted">Chu kỳ tự động học lại (giờ):</span>
+            <input type="number" class="form-control form-control-sm" id="adm-ml-interval" style="width:90px" min="1" max="168" value="${ml?.autoRetrainIntervalHours || 24}" required>
+            <button type="submit" class="btn btn-sm btn-light">Lưu chu kỳ</button>
+            <span class="text-muted ms-auto">Huấn luyện gần nhất: <strong>${ml?.lastFullTrainAtUtc ? formatDateTime(ml.lastFullTrainAtUtc) : "Chưa có"}</strong></span>
+          </form>
+
+          <div class="ml-model-grid">
+            ${models.map(m => `
+              <article class="ml-model-card">
+                <div class="d-flex align-items-start justify-content-between gap-2">
+                  <div>
+                    <strong class="d-block">${esc(m.displayName)}</strong>
+                    <small class="text-muted">${esc(m.algorithm)}</small>
+                  </div>
+                  <span class="status-pill ${m.isReady ? "Done" : "PendingVerification"}">${m.isReady ? "Sẵn sàng" : "Chưa train"}</span>
+                </div>
+                <div class="ml-metric-grid">
+                  ${Object.entries(m.metrics || {}).map(([k, v]) => `
+                    <span class="ml-metric-pill">${esc(metricLabel(k))}: <strong>${esc(formatMetricVal(k, v))}</strong></span>
+                  `).join("") || `<span class="small text-muted">Chưa có chỉ số đánh giá.</span>`}
+                </div>
+                <div class="d-flex justify-content-between small text-muted border-top pt-2 mt-auto">
+                  <span>Mẫu: <strong>${m.realSampleCount}</strong> thật / ${m.syntheticSampleCount} nền</span>
+                  <span>${m.trainingDurationMs || 0} ms</span>
+                </div>
+              </article>`).join("")}
+          </div>
+        </div>
+      </section>
+
+      <section class="panel mb-3">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title"><i class="bi bi-stars text-primary me-1"></i>Kiểm thử Suy luận Nhanh (ML Playground)</h2>
+            <p class="panel-subtitle">Nhập thử tiêu đề &amp; mô tả công việc (Việt/Anh) để kiểm tra trực tiếp 3 mô hình NLP + Regression ML.NET.</p>
+          </div>
+        </div>
+        <div class="px-3 pb-3">
+          <form id="admin-ml-playground-form" class="row g-2">
+            <div class="col-md-5">
+              <input class="form-control form-control-sm" id="adm-ml-pg-title" minlength="3" maxlength="250" placeholder="VD: Khẩn cấp sửa lỗi crash 500 khi thanh toán online" required>
+            </div>
+            <div class="col-md-5">
+              <input class="form-control form-control-sm" id="adm-ml-pg-desc" maxlength="1000" placeholder="Mô tả thêm (tùy chọn)...">
+            </div>
+            <div class="col-md-2 d-grid">
+              <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-play-fill me-1"></i>Dự đoán</button>
+            </div>
+          </form>
+          ${pg ? `
+            <div class="ml-suggest-box mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <div class="d-flex flex-wrap align-items-center gap-3">
+                <span>Loại: <strong>${esc(pg.suggestedTaskType)}</strong> (${pg.taskTypeConfidence}%)</span>
+                <span>Ưu tiên: <strong class="priority-label ${esc(pg.suggestedPriority)}">${esc(priorityLabels[pg.suggestedPriority] || pg.suggestedPriority)}</strong> (${pg.priorityConfidence}%)</span>
+                <span>Ước lượng: <strong>${pg.predictedEstimateHours} giờ</strong> (khoảng ${pg.estimateRangeMinHours}–${pg.estimateRangeMaxHours}g · ~${pg.suggestedStoryPoints} pts)</span>
+              </div>
+              <span class="ml-mode-badge ${esc(pg.dataMode)}">${esc(pg.modelVersion)}</span>
+            </div>` : ""}
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Lịch sử Huấn luyện Mô hình</h2>
+            <p class="panel-subtitle">Lưu bền vững trong SystemAuditLogs qua mọi lần khởi động &amp; Retrain thủ công.</p>
+          </div>
+        </div>
+        <div class="backlog-table-wrap">
+          <table class="backlog-table">
+            <thead><tr><th>Thời gian</th><th>Nguồn kích hoạt</th><th>Chế độ dữ liệu</th><th>Task thật</th><th>Delay AUC</th><th>Reject AUC</th><th>Effort MAE</th><th>Type Acc</th><th>Thời lượng</th></tr></thead>
+            <tbody>
+              ${hist.length ? hist.map(h => `<tr>
+                <td class="text-nowrap">${formatDateTime(h.trainedAtUtc)}</td>
+                <td><strong>${esc(h.trigger)}</strong>${h.actorEmail ? `<div class="small text-muted">${esc(h.actorEmail)}</div>` : ""}</td>
+                <td><span class="ml-mode-badge ${esc(h.dataMode)}">${esc(h.dataMode)}</span></td>
+                <td>${h.realSamples}</td>
+                <td><strong>${(h.delayAuc * 100).toFixed(1)}%</strong></td>
+                <td><strong>${(h.rejectionAuc * 100).toFixed(1)}%</strong></td>
+                <td>${h.effortMae.toFixed(2)}g</td>
+                <td>${(h.taskTypeAcc * 100).toFixed(1)}%</td>
+                <td>${h.totalDurationMs} ms</td>
+              </tr>`).join("") : `<tr><td colspan="9" class="text-center text-muted py-4">Chưa có lịch sử huấn luyện nào.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        ${renderAdminPager(histMeta, "data-admin-page-ml-history")}
+      </section>`;
+  }
+
   function renderAdmin() {
     if (state.user?.systemRole !== "SystemAdmin") {
       return `<div class="panel p-5 text-center text-muted">Trang này chỉ dành cho System Admin.</div>`;
@@ -2106,6 +2337,7 @@
       workspaces: ["QUẢN TRỊ WORKSPACES · UC-43", "Quản lý Workspaces", "Giám sát toàn bộ Teams trên hệ thống, xem thành viên/dự án, chuyển Owner khẩn cấp, xóa mềm và khôi phục."],
       projects: ["QUẢN TRỊ DỰ ÁN · UC-44", "Quản lý Dự án", "Giám sát mọi dự án trên nền tảng, Lưu trữ chỉ đọc (BR-14), Xóa mềm (BR-13) và Khôi phục."],
       announcements: ["THÔNG BÁO TOÀN HỆ THỐNG · UC-46", "Thông báo Hệ thống", "Soạn và phát thông báo bảo trì / thông báo chung Realtime tới toàn bộ người dùng hoặc nhóm mục tiêu."],
+      ml: ["MACHINE LEARNING & MLOPS · UC-51", "Quản trị Mô hình ML (ML.NET)", "Giám sát độ chính xác 5 mô hình dự báo (AUC, F1, MAE, R²), huấn luyện lại tự động/thủ công và kiểm thử suy luận trực tiếp."],
       audits: ["BẢO MẬT & KIỂM TOÁN · UC-42 · UC-47", "Nhật ký Hệ thống", "Tra cứu và xuất Excel/CSV toàn bộ sự kiện bảo mật và hành động quản trị cấp hệ thống."]
     };
     const [eyebrow, title, subtitle] = headingByTab[tab] || headingByTab.overview;
@@ -2123,6 +2355,7 @@
     else if (tab === "workspaces") tabBody = renderAdminWorkspacesTab();
     else if (tab === "projects") tabBody = renderAdminProjectsTab();
     else if (tab === "announcements") tabBody = renderAdminAnnouncementsTab();
+    else if (tab === "ml") tabBody = renderAdminMlTab();
     else if (tab === "audits") tabBody = renderAdminAuditsTab();
     else tabBody = renderAdminOverviewTab(d);
 
@@ -2326,6 +2559,7 @@
         workspaces: "Quản lý Workspaces",
         projects: "Quản lý Dự án",
         announcements: "Thông báo hệ thống",
+        ml: "Mô hình ML",
         audits: "Nhật ký hệ thống"
       };
       const d = state.adminData?.dashboard;
@@ -2400,9 +2634,12 @@
       api.get(`/tasks/${taskId}/comments?page=1&pageSize=50`),
       api.get(`/tasks/${taskId}/attachments`)
     ]);
-    const [logsRes, actRes] = await Promise.all([
+    const [logsRes, actRes, riskRes] = await Promise.all([
       api.get(`/tasks/${taskId}/time-logs`),
-      api.get(`/tasks/${taskId}/activities?page=1&pageSize=20`)
+      api.get(`/tasks/${taskId}/activities?page=1&pageSize=20`),
+      detailRes.data.status !== "Done" && detailRes.data.status !== "Cancelled"
+        ? api.get(`/tasks/${taskId}/ml/risk`).catch(() => ({ data: null }))
+        : Promise.resolve({ data: null })
     ]);
     const pid = detailRes.data.projectId;
     const needsProjectMeta = pid && (pid !== state.activeProjectId || !state.projectMembers.length || !state.projectTasks.length);
@@ -2421,7 +2658,8 @@
       comments: commentsRes.data || [],
       attachments: attachRes.data || [],
       timeLogs: logsRes.data || [],
-      activities: actRes.data || []
+      activities: actRes.data || [],
+      mlRisk: riskRes.data || null
     };
     renderTaskDetailModal();
   }
@@ -2626,6 +2864,20 @@
               </div>
             </div>
 
+            ${d.mlRisk ? `<div class="detail-section ml-risk-box">
+              <div class="d-flex align-items-center justify-content-between mb-2">
+                <h6 class="mb-0"><i class="bi bi-cpu text-primary me-1"></i>Phân tích rủi ro ML</h6>
+                <span class="ml-risk-badge ${esc(d.mlRisk.delayRiskLevel)}">Trễ ${Math.round((d.mlRisk.delayProbability || 0) * 100)}%</span>
+              </div>
+              <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Nguy cơ bị PM từ chối:</span>
+                <span class="ml-risk-badge ${esc(d.mlRisk.rejectionRiskLevel)}">${Math.round((d.mlRisk.rejectionProbability || 0) * 100)}%</span>
+              </div>
+              <ul class="small text-muted ps-3 mb-0 d-grid gap-1">
+                ${(d.mlRisk.topReasons || []).map(rf => `<li>${esc(rf.label)}</li>`).join("")}
+              </ul>
+            </div>` : ""}
+
             ${t.reviews.length ? `<div class="detail-section">
               <h6>Lịch sử kiểm duyệt (${t.reviews.length})</h6>
               ${t.reviews.map(r => `
@@ -2703,6 +2955,11 @@
     const prj = currentProject();
     if (!prj) return;
     document.getElementById("task-form").reset();
+    document.getElementById("task-ml-estimate-hours").value = "";
+    document.getElementById("task-ml-story-points").value = "";
+    state.taskModalMlSuggestion = null;
+    const mlBox = document.getElementById("task-ml-suggest-box");
+    if (mlBox) { mlBox.classList.add("d-none"); mlBox.innerHTML = ""; }
     document.getElementById("task-modal-eyebrow").textContent = `${prj.name.toUpperCase()} (${prj.projectKey})`;
 
     // Always refresh project members & sprints so newly added/accepted teammates appear immediately
@@ -3196,6 +3453,8 @@
       if (!state.activeProjectId) return;
       try {
         const due = document.getElementById("task-due").value;
+        const mlEstVal = document.getElementById("task-ml-estimate-hours")?.value;
+        const mlPtsVal = document.getElementById("task-ml-story-points")?.value;
         const activeSp = state.sprints.find(s => s.status === "Active") || null;
         const res = await api.post(`/projects/${state.activeProjectId}/tasks`, {
           title: document.getElementById("task-title").value.trim(),
@@ -3204,8 +3463,8 @@
           priority: document.getElementById("task-priority").value,
           assigneeId: document.getElementById("task-assignee").value || null,
           sprintId: activeSp ? activeSp.id : null,
-          storyPoints: null,
-          estimateHours: null,
+          storyPoints: mlPtsVal ? Number(mlPtsVal) : null,
+          estimateHours: mlEstVal ? Number(mlEstVal) : null,
           dueDate: due ? new Date(`${due}T12:00:00Z`).toISOString() : null
         });
         modals.createTask.hide();
@@ -3962,6 +4221,131 @@
         return;
       }
 
+      // UC-49 & UC-50: ML.NET Suggest Attributes + Recommend Assignees in Create Task Modal
+      const mlSuggestBtn = e.target.closest("#btn-ml-suggest-task");
+      if (mlSuggestBtn) {
+        if (!state.activeProjectId) return;
+        const title = document.getElementById("task-title")?.value.trim() || "";
+        const description = document.getElementById("task-description")?.value.trim() || null;
+        if (title.length < 3) {
+          showToast("Nhập tên công việc tối thiểu 3 ký tự để ML phân tích.", true);
+          return;
+        }
+        const box = document.getElementById("task-ml-suggest-box");
+        mlSuggestBtn.disabled = true;
+        if (box) {
+          box.classList.remove("d-none");
+          box.innerHTML = `<div class="small text-muted"><i class="bi bi-cpu me-1"></i>Đang phân tích bằng ML.NET...</div>`;
+        }
+        try {
+          const due = document.getElementById("task-due")?.value;
+          const [sugRes, recRes] = await Promise.all([
+            api.post(`/projects/${state.activeProjectId}/ml/suggest-task`, { title, description, subtaskCount: 0 }),
+            api.post(`/projects/${state.activeProjectId}/ml/recommend-assignees`, {
+              title,
+              description,
+              dueDate: due ? new Date(`${due}T12:00:00Z`).toISOString() : null,
+              topN: 3
+            }).catch(() => ({ data: { candidates: [] } }))
+          ]);
+          const s = sugRes.data;
+          const cands = recRes.data?.candidates || [];
+          state.taskModalMlSuggestion = s;
+          if (box) {
+            box.innerHTML = `
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div>
+                  <strong class="text-primary"><i class="bi bi-stars me-1"></i>Đề xuất ML.NET</strong>
+                  <span class="ms-2">Loại: <strong>${esc(s.suggestedTaskType)}</strong> (${s.taskTypeConfidence}%)</span>
+                  <span class="ms-2">Ưu tiên: <strong class="priority-label ${esc(s.suggestedPriority)}">${esc(priorityLabels[s.suggestedPriority] || s.suggestedPriority)}</strong> (${s.priorityConfidence}%)</span>
+                  <span class="ms-2">Ước lượng: <strong>~${s.predictedEstimateHours}g</strong> (${s.estimateRangeMinHours}–${s.estimateRangeMaxHours}g)</span>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary py-0 px-2" id="btn-ml-apply-suggestion">Áp dụng</button>
+              </div>
+              ${cands.length ? `
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                  <span class="small text-muted me-1">Gợi ý phụ trách:</span>
+                  ${cands.map(c => `
+                    <button type="button" class="ml-assignee-chip" data-ml-pick-assignee="${esc(c.userId)}"
+                      title="Kỹ năng ${c.skillSimilarityScore}% · Đúng hạn ${c.predictedOnTimeRate}% · Duyệt lần 1 ${c.predictedApprovalRate}% · WIP ${c.activeTaskCount} việc&#10;${esc((c.matchReasons || []).join(' • '))}">
+                      <i class="bi bi-person-check"></i>${esc(c.fullName)} · ${c.matchScore}%
+                    </button>`).join("")}
+                </div>` : ""}`;
+          }
+        } catch (err) {
+          if (box) box.classList.add("d-none");
+          handleError(err);
+        } finally {
+          mlSuggestBtn.disabled = false;
+        }
+        return;
+      }
+
+      if (e.target.closest("#btn-ml-apply-suggestion")) {
+        const s = state.taskModalMlSuggestion;
+        if (!s) return;
+        const typeEl = document.getElementById("task-type");
+        const prioEl = document.getElementById("task-priority");
+        if (typeEl) typeEl.value = s.suggestedTaskType;
+        if (prioEl) prioEl.value = s.suggestedPriority;
+        const estEl = document.getElementById("task-ml-estimate-hours");
+        const ptsEl = document.getElementById("task-ml-story-points");
+        if (estEl) estEl.value = String(s.predictedEstimateHours);
+        if (ptsEl) ptsEl.value = String(s.suggestedStoryPoints);
+        showToast(`Đã áp dụng gợi ý ML (${s.suggestedTaskType} · ${priorityLabels[s.suggestedPriority] || s.suggestedPriority} · ${s.predictedEstimateHours}g).`);
+        return;
+      }
+
+      const pickAssigneeBtn = e.target.closest("[data-ml-pick-assignee]");
+      if (pickAssigneeBtn) {
+        const uid = pickAssigneeBtn.dataset.mlPickAssignee;
+        const sel = document.getElementById("task-assignee");
+        if (sel && uid) {
+          sel.value = uid;
+          document.querySelectorAll(".ml-assignee-chip").forEach(el => el.classList.toggle("selected", el === pickAssigneeBtn));
+          showToast("Đã chọn người phụ trách theo gợi ý ML.");
+        }
+        return;
+      }
+
+      // UC-51: System Admin MLOps Lite actions
+      const mlRetrainBtn = e.target.closest("#btn-admin-ml-retrain");
+      if (mlRetrainBtn) {
+        mlRetrainBtn.disabled = true;
+        mlRetrainBtn.innerHTML = `<i class="bi bi-arrow-repeat me-1"></i>Đang huấn luyện...`;
+        try {
+          await api.post("/admin/ml/retrain", {});
+          showToast("Đã huấn luyện lại toàn bộ 5 mô hình ML.NET thành công!");
+          await loadAdminData();
+          render();
+        } catch (err) {
+          handleError(err);
+          mlRetrainBtn.disabled = false;
+          mlRetrainBtn.innerHTML = `<i class="bi bi-arrow-repeat me-1"></i>Huấn luyện lại ngay`;
+        }
+        return;
+      }
+
+      const mlToggleBtn = e.target.closest("[data-admin-ml-toggle]");
+      if (mlToggleBtn) {
+        const nextEnabled = mlToggleBtn.dataset.adminMlToggle === "true";
+        try {
+          await api.patch("/admin/ml/config", { enabled: nextEnabled });
+          showToast(nextEnabled ? "Đã bật tính năng Machine Learning toàn hệ thống." : "Đã tạm tắt tính năng Machine Learning toàn hệ thống.");
+          await loadAdminData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const mlHistPageBtn = e.target.closest("[data-admin-page-ml-history]");
+      if (mlHistPageBtn) {
+        state.adminUi.ml.historyPage = Number(mlHistPageBtn.dataset.adminPageMlHistory) || 1;
+        await loadAdminData();
+        render();
+        return;
+      }
+
       const delSubtaskBtn = e.target.closest("[data-delete-subtask]");
       if (delSubtaskBtn) {
         try {
@@ -4641,6 +5025,31 @@
           document.getElementById("adm-ann-ws-wrap")?.classList.add("d-none");
           showToast(`Đã phát thông báo tới ${res.data.recipientCount} người dùng!`);
           await loadAdminData();
+          render();
+        } catch (err) {
+          handleError(err);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      } else if (e.target.id === "admin-ml-config-form") {
+        e.preventDefault();
+        const interval = Number(document.getElementById("adm-ml-interval")?.value) || 24;
+        const enabled = state.adminData?.mlStatus?.enabled ?? true;
+        try {
+          await api.patch("/admin/ml/config", { enabled, autoRetrainIntervalHours: interval });
+          showToast(`Đã cập nhật chu kỳ tự động huấn luyện lại: ${interval} giờ.`);
+          await loadAdminData();
+          render();
+        } catch (err) { handleError(err); }
+      } else if (e.target.id === "admin-ml-playground-form") {
+        e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        const title = document.getElementById("adm-ml-pg-title")?.value.trim() || "";
+        const description = document.getElementById("adm-ml-pg-desc")?.value.trim() || null;
+        if (btn) btn.disabled = true;
+        try {
+          const res = await api.post("/admin/ml/playground", { title, description, subtaskCount: 0 });
+          state.adminMlPlaygroundResult = res.data;
           render();
         } catch (err) {
           handleError(err);

@@ -1,7 +1,9 @@
 using Aligno.Application.Common;
 using Aligno.Application.DTOs.Admin;
+using Aligno.Application.DTOs.Ml;
 using Aligno.Application.Interfaces;
 using Aligno.Domain.Enums;
+using Aligno.Infrastructure.Ml;
 using Aligno.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,11 +18,13 @@ namespace Aligno.Controllers;
 public class AdminController : ControllerBase
 {
     private readonly AdminService _adminService;
+    private readonly MlPredictionService _mlService;
     private readonly ICurrentUserService _currentUser;
 
-    public AdminController(AdminService adminService, ICurrentUserService currentUser)
+    public AdminController(AdminService adminService, MlPredictionService mlService, ICurrentUserService currentUser)
     {
         _adminService = adminService;
+        _mlService = mlService;
         _currentUser = currentUser;
     }
 
@@ -261,5 +265,52 @@ public class AdminController : ControllerBase
     {
         var file = await _adminService.ExportAuditLogsAsync(_currentUser.RequiredUserId, format, action, from, to, ct);
         return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    // ==================== UC-51: System Admin MLOps Lite ====================
+
+    /// <summary>[UC-51 | SysAdmin] Xem trạng thái &amp; chỉ số đánh giá (AUC, F1, Accuracy, MAE, RMSE, R2) của 5 mô hình ML.NET</summary>
+    [HttpGet("ml/status")]
+    public async Task<ActionResult<ApiResponse<MlSystemStatusDto>>> GetMlStatus(CancellationToken ct)
+    {
+        var result = await _mlService.GetAdminMlStatusAsync(_currentUser.RequiredUserId, ct);
+        return Ok(ApiResponse<MlSystemStatusDto>.Ok(result));
+    }
+
+    /// <summary>[UC-51 | SysAdmin] Kích hoạt huấn luyện lại toàn bộ 5 mô hình ML.NET từ dữ liệu mới nhất</summary>
+    [HttpPost("ml/retrain")]
+    public async Task<ActionResult<ApiResponse<MlSystemStatusDto>>> RetrainMlModels(CancellationToken ct)
+    {
+        var result = await _mlService.TriggerRetrainAsync(_currentUser.RequiredUserId, "ManualAdmin", ct);
+        return Ok(ApiResponse<MlSystemStatusDto>.Ok(result));
+    }
+
+    /// <summary>[UC-51 | SysAdmin] Bật/tắt tính năng Machine Learning toàn hệ thống &amp; chỉnh chu kỳ tự động huấn luyện lại</summary>
+    [HttpPatch("ml/config")]
+    public async Task<ActionResult<ApiResponse<MlSystemStatusDto>>> UpdateMlConfig(
+        [FromBody] MlConfigUpdateRequest req, CancellationToken ct)
+    {
+        var result = await _mlService.UpdateMlConfigAsync(_currentUser.RequiredUserId, req, ct);
+        return Ok(ApiResponse<MlSystemStatusDto>.Ok(result));
+    }
+
+    /// <summary>[UC-51 | SysAdmin] Xem lịch sử các đợt huấn luyện mô hình ML.NET &amp; diễn tiến chỉ số đánh giá</summary>
+    [HttpGet("ml/history")]
+    public async Task<ActionResult<ApiResponse<List<MlTrainingHistoryItemDto>>>> GetMlHistory(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 15,
+        CancellationToken ct = default)
+    {
+        var paged = await _mlService.GetTrainingHistoryAsync(_currentUser.RequiredUserId, page, pageSize, ct);
+        return Ok(ApiResponse<List<MlTrainingHistoryItemDto>>.Ok(paged.Items, paged.Meta));
+    }
+
+    /// <summary>[UC-51 | SysAdmin] Kiểm thử suy luận nhanh (ML Playground) cho Loại task, Ưu tiên &amp; Ước lượng giờ</summary>
+    [HttpPost("ml/playground")]
+    public async Task<ActionResult<ApiResponse<TaskSuggestionDto>>> RunMlPlayground(
+        [FromBody] TaskSuggestionRequest req, CancellationToken ct)
+    {
+        var result = await _mlService.RunAdminPlaygroundAsync(_currentUser.RequiredUserId, req, ct);
+        return Ok(ApiResponse<TaskSuggestionDto>.Ok(result));
     }
 }
