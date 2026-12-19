@@ -15,6 +15,7 @@ using Aligno.Infrastructure.Storage;
 using Aligno.Middlewares;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -22,6 +23,20 @@ using Npgsql;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Render / Cloud PaaS dynamic PORT binding (binds 0.0.0.0:$PORT when PORT env var is provided)
+var cloudPort = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(cloudPort))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{cloudPort}");
+}
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 // 1. Database (PostgreSQL / Supabase via EF Core 10 + Npgsql)
 var rawConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -199,9 +214,10 @@ if (app.Configuration.GetValue("Database:AutoMigrate", true))
 }
 
 // Middleware Pipeline
+app.UseForwardedHeaders();
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue("Features:EnableApiDocs", true))
 {
     app.UseSwagger();
     app.UseSwaggerUI(c =>

@@ -1,0 +1,14 @@
+bin/
+obj/
+.git/
+.vs/
+.vscode/
+App_Data/uploads/
+Database/
+*.user
+*.suo
+*.log
+*.md
+Dockerfile
+.dockerignore
+render.yaml

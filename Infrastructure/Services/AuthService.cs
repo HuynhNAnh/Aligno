@@ -95,7 +95,7 @@ public class AuthService
             user.Email,
             user.Status,
             "Đăng ký thành công. Vui lòng kiểm tra email để kích hoạt tài khoản.",
-            _env.IsDevelopment() ? rawToken : null);
+            ShouldExposeInlineToken() ? rawToken : null);
     }
 
     public async Task VerifyEmailAsync(VerifyEmailRequest req, CancellationToken ct = default)
@@ -148,7 +148,7 @@ public class AuthService
             $"<p>Liên kết kích hoạt mới: <a href='{baseUrl}/app/?verify={rawToken}'>Xác thực Email</a> (Token: <code>{rawToken}</code>)</p>",
             ct);
 
-        return _env.IsDevelopment() ? rawToken : null;
+        return ShouldExposeInlineToken() ? rawToken : null;
     }
 
     public async Task<AuthResponseDto> LoginAsync(LoginRequest req, CancellationToken ct = default)
@@ -288,7 +288,7 @@ public class AuthService
                 $"<p>Liên kết đặt lại mật khẩu (hiệu lực 2 giờ): <a href='{baseUrl}/app/?reset={rawToken}'>Đặt lại mật khẩu</a> (Token: <code>{rawToken}</code>)</p>",
                 ct);
 
-            if (_env.IsDevelopment()) debugToken = rawToken;
+            if (ShouldExposeInlineToken()) debugToken = rawToken;
         }
 
         return new ForgotPasswordResponseDto(
@@ -322,4 +322,8 @@ public class AuthService
 
     public static UserSummaryDto MapUserSummary(User u) =>
         new(u.Id, u.Email, u.FullName, u.AvatarUrl, u.JobTitle, u.TimeZone, u.SystemRole, u.Status);
+
+    private bool ShouldExposeInlineToken() =>
+        _env.IsDevelopment() ||
+        (string.IsNullOrWhiteSpace(_config["Email:SmtpHost"]) && _config.GetValue("Email:ExposeInlineTokensWhenNoSmtp", true));
 }

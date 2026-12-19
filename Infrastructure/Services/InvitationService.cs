@@ -111,7 +111,7 @@ public class InvitationService
             inviter.FullName,
             invitation.ExpiresAt,
             invitation.CreatedAt,
-            _env.IsDevelopment() ? rawToken : null);
+            ShouldExposeInlineToken() ? rawToken : null);
     }
 
     public async Task<List<InvitationDto>> GetWorkspaceInvitationsAsync(Guid actorId, Guid workspaceId, CancellationToken ct = default)
@@ -273,4 +273,8 @@ public class InvitationService
         invitation.RespondedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
     }
+
+    private bool ShouldExposeInlineToken() =>
+        _env.IsDevelopment() ||
+        (string.IsNullOrWhiteSpace(_config["Email:SmtpHost"]) && _config.GetValue("Email:ExposeInlineTokensWhenNoSmtp", true));
 }
