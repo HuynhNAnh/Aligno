@@ -5,7 +5,7 @@ using Aligno.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 6: Ghi nhận Thời gian làm việc — Work Timer, Manual TimeLogs &amp; Timesheet (UC-28..UC-30, BR-06, BR-07)</summary>
 [ApiController]

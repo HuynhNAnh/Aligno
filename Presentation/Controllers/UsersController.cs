@@ -5,7 +5,7 @@ using Aligno.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 1: Hồ sơ cá nhân, Ảnh đại diện &amp; Đổi mật khẩu (UC-04, UC-05)</summary>
 [ApiController]

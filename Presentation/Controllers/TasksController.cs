@@ -6,7 +6,7 @@ using Aligno.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 5: Kanban Board, Công việc, Cổng Kiểm duyệt Bắt buộc PM, Subtasks &amp; Dependencies (UC-22..UC-27, BR-04, BR-08)</summary>
 [ApiController]

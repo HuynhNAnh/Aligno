@@ -1,0 +1,71 @@
+import { state, viewTitles } from "./state.js";
+import { loadCurrentViewData } from "../features/workspace.js";
+import { renderAdmin } from "../admin/admin-portal.js";
+import { renderBacklog, renderBoard, renderMyTasks } from "../views/board.js";
+import { renderOverview } from "../views/overview.js";
+import { renderReports, renderSettings } from "../views/reports-settings.js";
+
+export function render() {
+  const isSysAdmin = state.user?.systemRole === "SystemAdmin";
+  if (isSysAdmin) {
+    state.activeView = "admin";
+    document.getElementById("view-content").innerHTML = renderAdmin();
+    const adminTabTitles = {
+      overview: "Tổng quan hệ thống",
+      users: "Quản lý tài khoản",
+      workspaces: "Quản lý Workspaces",
+      projects: "Quản lý Dự án",
+      announcements: "Thông báo hệ thống",
+      ml: "Mô hình ML",
+      audits: "Nhật ký hệ thống"
+    };
+    const d = state.adminData?.dashboard;
+    document.getElementById("breadcrumb-workspace").textContent = "Aligno Admin";
+    document.getElementById("breadcrumb-current").textContent = adminTabTitles[state.adminUi.activeTab] || "Quản trị hệ thống";
+    const uCountEl = document.getElementById("admin-nav-users-count");
+    const wCountEl = document.getElementById("admin-nav-ws-count");
+    const pCountEl = document.getElementById("admin-nav-prj-count");
+    if (uCountEl && d) uCountEl.textContent = d.totalUsers || 0;
+    if (wCountEl && d) wCountEl.textContent = (d.totalWorkspaces || 0) + (d.deletedWorkspaces || 0);
+    if (pCountEl && d) pCountEl.textContent = (d.totalProjects || 0) + (d.deletedProjects || 0);
+    document.querySelectorAll("#admin-side-nav .nav-link").forEach(link => {
+      link.classList.toggle("active", link.dataset.adminTab === state.adminUi.activeTab);
+    });
+    return;
+  }
+
+  const renderers = {
+    overview: renderOverview,
+    board: renderBoard,
+    backlog: renderBacklog,
+    "my-tasks": renderMyTasks,
+    reports: renderReports,
+    settings: renderSettings,
+    admin: renderAdmin
+  };
+  document.getElementById("view-content").innerHTML = (renderers[state.activeView] || renderOverview)();
+  document.getElementById("breadcrumb-current").textContent = viewTitles[state.activeView] || "Tổng quan";
+  document.querySelectorAll("#user-side-nav .nav-link").forEach(link => {
+    link.classList.toggle("active", link.dataset.view === state.activeView);
+  });
+  if (state.activeView === "board" && state.highlightTaskId) {
+    const targetId = state.highlightTaskId;
+    requestAnimationFrame(() => {
+      const card = document.querySelector(`.task-card[data-task-id="${targetId}"]`);
+      if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    setTimeout(() => {
+      if (state.highlightTaskId === targetId) state.highlightTaskId = null;
+    }, 2800);
+  }
+}
+
+export async function setView(view) {
+  if (!viewTitles[view]) return;
+  state.activeView = view;
+  document.getElementById("sidebar").classList.remove("open");
+  document.getElementById("sidebar-backdrop").classList.remove("visible");
+  await loadCurrentViewData();
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}

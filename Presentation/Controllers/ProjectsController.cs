@@ -5,7 +5,7 @@ using Aligno.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 3: Dự án, Thành viên Dự án RBAC, Cột Kanban/WIP &amp; Nhãn (UC-11..UC-15, UC-21, UC-27, BR-09, BR-14)</summary>
 [ApiController]

@@ -3,7 +3,7 @@ using Aligno.Domain.Exceptions;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc.Filters;
 
-namespace Aligno.Middlewares;
+namespace Aligno.Presentation.Middlewares;
 
 public class ValidationActionFilter : IAsyncActionFilter
 {

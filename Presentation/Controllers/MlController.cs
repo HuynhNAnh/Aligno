@@ -5,7 +5,7 @@ using Aligno.Infrastructure.Ml;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 11: Machine Learning &amp; Phân tích Dự báo Thông minh (UC-48, UC-49, UC-50)</summary>
 [ApiController]

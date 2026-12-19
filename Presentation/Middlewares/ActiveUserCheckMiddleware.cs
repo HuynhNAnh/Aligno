@@ -6,7 +6,7 @@ using Aligno.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
-namespace Aligno.Middlewares;
+namespace Aligno.Presentation.Middlewares;
 
 public class ActiveUserCheckMiddleware
 {

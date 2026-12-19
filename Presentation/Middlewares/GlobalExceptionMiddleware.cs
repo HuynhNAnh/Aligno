@@ -4,7 +4,7 @@ using Aligno.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace Aligno.Middlewares;
+namespace Aligno.Presentation.Middlewares;
 
 public class GlobalExceptionMiddleware
 {

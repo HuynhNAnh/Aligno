@@ -5,7 +5,7 @@ using Aligno.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 8: Thông báo In-app Realtime &amp; Cấu hình tùy chọn thông báo (UC-35, UC-36)</summary>
 [ApiController]

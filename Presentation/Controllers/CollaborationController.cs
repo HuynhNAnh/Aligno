@@ -5,7 +5,7 @@ using Aligno.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 7: Cộng tác — Bình luận @mention, Tệp đính kèm &amp; Activity Logs (UC-31..UC-33, BR-11)</summary>
 [ApiController]

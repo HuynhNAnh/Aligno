@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 10: Quản trị Hệ thống — Dashboard, Quản lý User &amp; Quyền Admin, Quản lý Teams/Workspaces &amp; Audit Logs (UC-40..UC-43)</summary>
 [ApiController]

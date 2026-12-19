@@ -5,7 +5,7 @@ using Aligno.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 4: Scrum — Product Backlog, Sprint Planning, Start Sprint &amp; Complete Sprint Carry-over (UC-16..UC-20, BR-05, BR-06)</summary>
 [ApiController]

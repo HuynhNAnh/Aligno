@@ -5,7 +5,7 @@ using Aligno.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 1: Xác thực tài khoản (Đăng ký, Xác thực Email, Đăng nhập, Refresh Token, Đặt lại mật khẩu — UC-01..UC-03)</summary>
 [ApiController]

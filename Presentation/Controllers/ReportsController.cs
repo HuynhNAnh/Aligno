@@ -6,7 +6,7 @@ using Aligno.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 9: Việc của tôi, Tìm kiếm toàn cục &amp; Báo cáo Agile — Burn-down, Velocity, Workload, Export Excel/CSV (UC-38, UC-39)</summary>
 [ApiController]

@@ -5,7 +5,7 @@ using Aligno.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Aligno.Controllers;
+namespace Aligno.Presentation.Controllers;
 
 /// <summary>Nhóm 2: Quản lý Không gian làm việc Multi-Workspace, Thành viên &amp; Lời mời (UC-06..UC-09, BR-01, BR-10, BR-12)</summary>
 [ApiController]
