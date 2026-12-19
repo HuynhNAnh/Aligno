@@ -1,6 +1,7 @@
 :root {
-  --ink: #20243a; --muted: #85899d; --line: #eceef4; --surface: #fff;
-  --canvas: #f7f8fc; --primary: #635bff; --primary-dark: #5148e5;
+  --ink: #20243a; --muted: #85899d; --line: #ebe7e1; --surface: #fff;
+  --canvas: #f7f5f1; --primary: #e56b55; --primary-dark: #c9503e;
+  --accent: #1f8f83; --sand: #fff7ed;
   --font-body: "Be Vietnam Pro", Arial, sans-serif; --font-display: "Be Vietnam Pro", Arial, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -749,3 +750,41 @@ select.form-select-sm { font-size: 13px; line-height: 1.35; }
 .task-action-btn.start-work:hover { background: #d6e9ff; }
 .task-action-btn.complete-work { background: #fff3e0; color: #c25e00; }
 .task-action-btn.complete-work:hover { background: #ffe4be; }
+
+/* Warm editorial theme: a softer, more distinctive alternative to a standard purple board. */
+body { background: var(--canvas); }
+.sidebar { background: #fffdf9; border-right-color: var(--line); }
+.brand-mark, .btn-primary { background: var(--primary); }
+.brand-period, .text-link, .task-type i, .form-hint i { color: var(--primary); }
+.side-nav .nav-link:hover, .side-nav .nav-link.active, .project-link.active {
+  background: #fff0e9;
+  color: var(--primary);
+}
+.topbar { border-bottom-color: var(--line); background: rgba(255,253,249,.94); }
+.search-box { border-color: #e7e1d9; background: #fffdf9; }
+.content-wrap { max-width: 1560px; }
+.stat-card, .panel, .project-card { border-color: var(--line); box-shadow: 0 8px 24px rgba(78,54,37,.04); }
+.stat-icon.violet, .task-tag { background: #fff0e9; color: var(--primary); }
+.stat-icon.blue { background: #e8f5f3; color: var(--accent); }
+.stat-icon.green { background: #e8f5f0; color: #258f7c; }
+.stat-icon.orange { background: #fff3df; color: #d48b32; }
+.progress-bar { background: var(--primary); }
+.project-card-icon.violet-bg { background: var(--primary); }
+.project-card-icon.blue-bg { background: var(--accent); }
+.project-card-icon.orange-bg { background: #e49a4d; }
+.board-column { border-color: #e5ded5; background: #f0eee9; }
+.board-column.drag-over { border-color: #e89a89; background: #fff0e9; }
+.task-card { border-color: #e9e3dc; box-shadow: 0 4px 12px rgba(78,54,37,.06); }
+.task-card:hover { border-color: #efad9f; box-shadow: 0 8px 20px rgba(229,107,85,.12); }
+.task-tag.tag-blue { background: #e8f5f3; color: #217f75; }
+.task-tag.tag-green { background: #e8f5f0; color: #258f7c; }
+.task-tag.tag-orange { background: #fff3df; color: #c27c28; }
+.workspace-select { background-color: #fff8f1; border-color: #e7e1d9; }
+.timer-pill { border-color: #f2c4b9; background: #fff0e9; }
+.timer-code { color: var(--primary); }
+.timer-btn:hover { background: var(--primary); }
+.auth-screen { background: radial-gradient(circle at top right, #fff0e9, transparent 42%), #f7f5f1; }
+.auth-card { border-color: #e7e1d9; box-shadow: 0 24px 70px rgba(78,54,37,.12); }
+.auth-tab.active { color: var(--primary); }
+.auth-recovery-icon, .badge-role { background: #fff0e9; color: var(--primary); }
+.form-control:focus, .form-select:focus { border-color: #e7a294; box-shadow: 0 0 0 .2rem rgba(229,107,85,.14); }
