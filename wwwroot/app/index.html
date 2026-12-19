@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="/css/site.css?v=20261219h" rel="stylesheet">
+  <link href="/css/site.css?v=20261219i" rel="stylesheet">
 </head>
 <body>
   <!-- Auth Overlay (Login / Register / Forgot Password — Real Account Flow) -->
@@ -140,6 +140,8 @@
         <button class="nav-link active" data-admin-tab="overview"><i class="bi bi-speedometer2"></i><span>Tổng quan hệ thống</span></button>
         <button class="nav-link" data-admin-tab="users"><i class="bi bi-people-fill"></i><span>Quản lý tài khoản</span><span class="nav-count" id="admin-nav-users-count">0</span></button>
         <button class="nav-link" data-admin-tab="workspaces"><i class="bi bi-buildings"></i><span>Quản lý Workspaces</span><span class="nav-count" id="admin-nav-ws-count">0</span></button>
+        <button class="nav-link" data-admin-tab="projects"><i class="bi bi-folder2-open"></i><span>Quản lý Dự án</span><span class="nav-count" id="admin-nav-prj-count">0</span></button>
+        <button class="nav-link" data-admin-tab="announcements"><i class="bi bi-megaphone-fill"></i><span>Thông báo hệ thống</span></button>
         <button class="nav-link" data-admin-tab="audits"><i class="bi bi-journal-text"></i><span>Nhật ký hệ thống</span></button>
       </nav>
 
@@ -497,10 +499,87 @@
     </div>
   </div>
 
-  <!-- System Admin Detail Modal (User / Workspace / Audit Log Metadata) -->
+  <!-- System Admin Detail Modal (User / Workspace / Project / Audit Log Metadata) -->
   <div class="modal fade" id="admin-detail-modal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content" id="admin-detail-content"></div>
+    </div>
+  </div>
+
+  <!-- Admin Create User Modal (UC-45) -->
+  <div class="modal fade" id="admin-create-user-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="admin-create-user-form">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow">QUẢN TRỊ TÀI KHOẢN · UC-45</span>
+            <h2 class="modal-title">Tạo tài khoản mới</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-2">
+            <label class="form-label" for="adm-cu-name">Họ và tên</label>
+            <input class="form-control" id="adm-cu-name" maxlength="150" placeholder="VD: Nguyễn Văn An" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label" for="adm-cu-email">Email</label>
+            <input type="email" class="form-control" id="adm-cu-email" maxlength="255" placeholder="ten@congty.vn" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label" for="adm-cu-password">Mật khẩu khởi tạo (tối thiểu 6 ký tự)</label>
+            <input type="password" class="form-control" id="adm-cu-password" minlength="6" maxlength="128" placeholder="••••••••" required>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label" for="adm-cu-job">Chức danh (tùy chọn)</label>
+              <input class="form-control" id="adm-cu-job" maxlength="100" placeholder="Developer / PM">
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="adm-cu-role">Vai trò hệ thống</label>
+              <select class="form-select" id="adm-cu-role">
+                <option value="User">Người dùng (User)</option>
+                <option value="SystemAdmin">System Admin</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary px-4">Tạo tài khoản</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Emergency Reset Password Modal (UC-45) -->
+  <div class="modal fade" id="admin-reset-pwd-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="admin-reset-pwd-form">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow text-warning">BẢO MẬT KHẨN CẤP · UC-45</span>
+            <h2 class="modal-title">Đặt lại mật khẩu</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="adm-rp-user-id">
+          <div class="alert alert-warning py-2 px-3 small mb-3" id="adm-rp-user-label">Tài khoản mục tiêu</div>
+          <div class="mb-2">
+            <label class="form-label" for="adm-rp-password">Mật khẩu tạm mới (tối thiểu 6 ký tự)</label>
+            <input type="password" class="form-control" id="adm-rp-password" minlength="6" maxlength="128" placeholder="Nhập mật khẩu mới..." required>
+          </div>
+          <div class="mb-1">
+            <label class="form-label" for="adm-rp-reason">Lý do (tùy chọn)</label>
+            <input class="form-control" id="adm-rp-reason" maxlength="500" placeholder="VD: Người dùng quên mật khẩu / mất quyền truy cập email">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-warning px-4">Đặt lại &amp; Đăng xuất phiên cũ</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -517,6 +596,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
   <script src="/js/api.js?v=20261219b"></script>
   <script src="/js/realtime.js?v=20261219b"></script>
-  <script src="/js/app.js?v=20261219h"></script>
+  <script src="/js/app.js?v=20261219i"></script>
 </body>
 </html>

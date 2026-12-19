@@ -28,7 +28,8 @@ public enum NotificationEventType : byte
     Mentioned = 5,
     Deadline = 6,
     Sprint = 7,
-    Invitation = 8
+    Invitation = 8,
+    SystemAnnouncement = 9
 }
 
 public enum WorkspaceRole : byte

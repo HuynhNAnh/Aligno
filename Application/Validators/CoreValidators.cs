@@ -132,3 +132,43 @@ public class AdminTransferWorkspaceOwnerRequestValidator : AbstractValidator<Adm
         RuleFor(x => x.Reason).MaximumLength(500);
     }
 }
+
+public class AdminCreateUserRequestValidator : AbstractValidator<AdminCreateUserRequest>
+{
+    public AdminCreateUserRequestValidator()
+    {
+        RuleFor(x => x.FullName).NotEmpty().MaximumLength(150);
+        RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(255);
+        RuleFor(x => x.Password).NotEmpty().MinimumLength(6).MaximumLength(128);
+        RuleFor(x => x.JobTitle).MaximumLength(100);
+        RuleFor(x => x.SystemRole).IsInEnum();
+    }
+}
+
+public class AdminResetPasswordRequestValidator : AbstractValidator<AdminResetPasswordRequest>
+{
+    public AdminResetPasswordRequestValidator()
+    {
+        RuleFor(x => x.NewPassword).NotEmpty().MinimumLength(6).MaximumLength(128);
+        RuleFor(x => x.Reason).MaximumLength(500);
+    }
+}
+
+public class AdminSendAnnouncementRequestValidator : AbstractValidator<AdminSendAnnouncementRequest>
+{
+    private static readonly string[] AllowedSeverities = ["Info", "Warning", "Maintenance"];
+    private static readonly string[] AllowedAudiences = ["AllActiveUsers", "WorkspaceOwnersOnly", "SpecificWorkspace"];
+
+    public AdminSendAnnouncementRequestValidator()
+    {
+        RuleFor(x => x.Title).NotEmpty().MaximumLength(150);
+        RuleFor(x => x.Message).NotEmpty().MaximumLength(2000);
+        RuleFor(x => x.Severity).Must(s => AllowedSeverities.Contains(s, StringComparer.OrdinalIgnoreCase))
+            .WithMessage("Mức độ thông báo phải là Info, Warning hoặc Maintenance.");
+        RuleFor(x => x.Audience).Must(a => AllowedAudiences.Contains(a, StringComparer.OrdinalIgnoreCase))
+            .WithMessage("Phạm vi nhận phải là AllActiveUsers, WorkspaceOwnersOnly hoặc SpecificWorkspace.");
+        RuleFor(x => x.TargetWorkspaceId).NotNull()
+            .When(x => string.Equals(x.Audience, "SpecificWorkspace", StringComparison.OrdinalIgnoreCase))
+            .WithMessage("Vui lòng chọn Workspace mục tiêu khi gửi phạm vi SpecificWorkspace.");
+    }
+}

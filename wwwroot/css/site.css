@@ -899,6 +899,24 @@ body { background: var(--canvas); }
 }
 .status-pill.PendingVerification { background: #fff3df; color: #c25e00; }
 .status-pill.Deleted { background: #fee2e2; color: #b91c1c; }
+.status-pill.Archived { background: #eef0f5; color: #53586c; }
+.status-pill.OnHold { background: #fff3df; color: #b45309; }
+.severity-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.severity-pill.Info { background: #e8f5f3; color: #1f8f83; }
+.severity-pill.Warning { background: #fff3df; color: #c25e00; }
+.severity-pill.Maintenance { background: #fee2e2; color: #b91c1c; }
+.notif-item.system-announcement {
+  border-left: 3px solid var(--primary);
+  background: #fff6f2;
+}
 .admin-meta-pre {
   background: #1e2235;
   color: #e9ecf5;

@@ -6,9 +6,97 @@ public record UpdateUserStatusRequest(UserStatus Status, string? Reason = null);
 
 public record UpdateUserRoleRequest(SystemRole SystemRole, string? Reason = null);
 
+public record AdminCreateUserRequest(
+    string FullName,
+    string Email,
+    string Password,
+    string? JobTitle = null,
+    SystemRole SystemRole = SystemRole.User);
+
+public record AdminResetPasswordRequest(string NewPassword, string? Reason = null);
+
+public record AdminForceLogoutRequest(string? Reason = null);
+
 public record AdminTransferWorkspaceOwnerRequest(Guid NewOwnerUserId, string? Reason = null);
 
 public record AdminDeleteWorkspaceRequest(string? Reason = null);
+
+public record AdminProjectActionRequest(string? Reason = null);
+
+public record AdminSendAnnouncementRequest(
+    string Title,
+    string Message,
+    string Severity = "Info",
+    string Audience = "AllActiveUsers",
+    Guid? TargetWorkspaceId = null);
+
+public record AdminProjectDto(
+    Guid Id,
+    Guid WorkspaceId,
+    string WorkspaceName,
+    bool IsWorkspaceDeleted,
+    string Name,
+    string ProjectKey,
+    ProjectStatus Status,
+    ProjectVisibility Visibility,
+    string CreatedByName,
+    int MemberCount,
+    int TaskCount,
+    int DoneTaskCount,
+    bool IsDeleted,
+    DateTime? DeletedAt,
+    DateTime CreatedAt);
+
+public record AdminProjectMemberItemDto(
+    Guid UserId,
+    string FullName,
+    string Email,
+    ProjectRole Role,
+    DateTime JoinedAt);
+
+public record AdminProjectDetailDto(
+    Guid Id,
+    Guid WorkspaceId,
+    string WorkspaceName,
+    string Name,
+    string ProjectKey,
+    string? Description,
+    ProjectStatus Status,
+    ProjectVisibility Visibility,
+    string CreatedByName,
+    string CreatedByEmail,
+    bool IsDeleted,
+    DateTime? DeletedAt,
+    DateTime CreatedAt,
+    int TotalTasks,
+    int TodoTasks,
+    int InProgressTasks,
+    int InReviewTasks,
+    int DoneTasks,
+    int AttachmentCount,
+    long AttachmentBytes,
+    List<AdminProjectMemberItemDto> Members);
+
+public record AdminAnnouncementResultDto(
+    long AuditLogId,
+    string Title,
+    string Message,
+    string Severity,
+    string Audience,
+    string? TargetWorkspaceName,
+    int RecipientCount,
+    DateTime SentAt);
+
+public record AdminAnnouncementHistoryItemDto(
+    long Id,
+    string? ActorEmail,
+    string Title,
+    string Message,
+    string Severity,
+    string Audience,
+    string? TargetWorkspaceName,
+    int RecipientCount,
+    DateTime SentAt);
 
 public record AdminDashboardDto(
     int TotalUsers,

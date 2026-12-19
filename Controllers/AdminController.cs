@@ -133,4 +133,133 @@ public class AdminController : ControllerBase
         var paged = await _adminService.GetAuditLogsAsync(_currentUser.RequiredUserId, action, actorId, from, to, page, pageSize, ct);
         return Ok(ApiResponse<List<SystemAuditLogDto>>.Ok(paged.Items, paged.Meta));
     }
+
+    /// <summary>[UC-45 | SysAdmin] Tạo tài khoản người dùng mới trực tiếp (tự kích hoạt Active)</summary>
+    [HttpPost("users")]
+    public async Task<ActionResult<ApiResponse<AdminUserDto>>> CreateUser(
+        [FromBody] AdminCreateUserRequest req, CancellationToken ct)
+    {
+        var result = await _adminService.CreateUserAsync(_currentUser.RequiredUserId, req, ct);
+        return StatusCode(StatusCodes.Status201Created, ApiResponse<AdminUserDto>.Ok(result));
+    }
+
+    /// <summary>[UC-45 | SysAdmin] Đặt lại mật khẩu khẩn cấp + thu hồi toàn bộ phiên đăng nhập &amp; ForceLogout</summary>
+    [HttpPost("users/{userId:guid}/reset-password")]
+    public async Task<ActionResult<ApiResponse<object>>> ResetUserPassword(
+        Guid userId, [FromBody] AdminResetPasswordRequest req, CancellationToken ct)
+    {
+        await _adminService.ResetUserPasswordAsync(_currentUser.RequiredUserId, userId, req, ct);
+        return Ok(ApiResponse<object>.Ok(new { message = "Đã đặt lại mật khẩu và yêu cầu người dùng đăng nhập lại." }));
+    }
+
+    /// <summary>[UC-45 | SysAdmin] Đăng xuất toàn bộ phiên (Force Logout) mà vẫn giữ tài khoản Active</summary>
+    [HttpPost("users/{userId:guid}/force-logout")]
+    public async Task<ActionResult<ApiResponse<object>>> ForceLogoutUser(
+        Guid userId, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] AdminForceLogoutRequest? req = null, CancellationToken ct = default)
+    {
+        var revoked = await _adminService.ForceLogoutUserAsync(_currentUser.RequiredUserId, userId, req, ct);
+        return Ok(ApiResponse<object>.Ok(new { revokedSessions = revoked, message = "Đã thu hồi toàn bộ phiên đăng nhập của người dùng." }));
+    }
+
+    /// <summary>[UC-47 | SysAdmin] Xuất danh sách tài khoản người dùng ra Excel (.xlsx) hoặc CSV (.csv)</summary>
+    [HttpGet("users/export")]
+    public async Task<IActionResult> ExportUsers(
+        [FromQuery] string format = "xlsx",
+        [FromQuery] string? search = null,
+        [FromQuery] UserStatus? status = null,
+        [FromQuery] SystemRole? role = null,
+        CancellationToken ct = default)
+    {
+        var file = await _adminService.ExportUsersAsync(_currentUser.RequiredUserId, format, search, status, role, ct);
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>[UC-44 | SysAdmin] Danh sách toàn bộ dự án xuyên suốt hệ thống (lọc theo Workspace &amp; trạng thái)</summary>
+    [HttpGet("projects")]
+    public async Task<ActionResult<ApiResponse<List<AdminProjectDto>>>> GetProjects(
+        [FromQuery] string? search,
+        [FromQuery] Guid? workspaceId,
+        [FromQuery] string? status = "all",
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var paged = await _adminService.GetProjectsAsync(_currentUser.RequiredUserId, search, workspaceId, status, page, pageSize, ct);
+        return Ok(ApiResponse<List<AdminProjectDto>>.Ok(paged.Items, paged.Meta));
+    }
+
+    /// <summary>[UC-44 | SysAdmin] Xem chi tiết 1 dự án (thành viên, phân bố công việc, dung lượng tệp đính kèm)</summary>
+    [HttpGet("projects/{projectId:guid}")]
+    public async Task<ActionResult<ApiResponse<AdminProjectDetailDto>>> GetProjectDetail(Guid projectId, CancellationToken ct)
+    {
+        var result = await _adminService.GetProjectDetailAsync(_currentUser.RequiredUserId, projectId, ct);
+        return Ok(ApiResponse<AdminProjectDetailDto>.Ok(result));
+    }
+
+    /// <summary>[UC-44 | SysAdmin] Lưu trữ dự án sang chế độ Chỉ đọc (BR-14)</summary>
+    [HttpPost("projects/{projectId:guid}/archive")]
+    public async Task<ActionResult<ApiResponse<object>>> ArchiveProject(
+        Guid projectId, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] AdminProjectActionRequest? req = null, CancellationToken ct = default)
+    {
+        await _adminService.ArchiveProjectAsync(_currentUser.RequiredUserId, projectId, req, ct);
+        return Ok(ApiResponse<object>.Ok(new { message = "Đã chuyển dự án sang trạng thái Lưu trữ (Archived)." }));
+    }
+
+    /// <summary>[UC-44 | SysAdmin] Khôi phục dự án từ Archived về Active</summary>
+    [HttpPost("projects/{projectId:guid}/restore")]
+    public async Task<ActionResult<ApiResponse<object>>> RestoreActiveProject(Guid projectId, CancellationToken ct)
+    {
+        await _adminService.RestoreActiveProjectAsync(_currentUser.RequiredUserId, projectId, ct);
+        return Ok(ApiResponse<object>.Ok(new { message = "Đã khôi phục dự án về trạng thái hoạt động (Active)." }));
+    }
+
+    /// <summary>[UC-44 | SysAdmin] Xóa mềm dự án (BR-13)</summary>
+    [HttpDelete("projects/{projectId:guid}")]
+    public async Task<ActionResult<ApiResponse<object>>> SoftDeleteProject(
+        Guid projectId, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] AdminProjectActionRequest? req = null, CancellationToken ct = default)
+    {
+        await _adminService.SoftDeleteProjectAsync(_currentUser.RequiredUserId, projectId, req, ct);
+        return Ok(ApiResponse<object>.Ok(new { message = "Đã xóa mềm dự án thành công." }));
+    }
+
+    /// <summary>[UC-44 | SysAdmin] Khôi phục dự án đã xóa mềm</summary>
+    [HttpPost("projects/{projectId:guid}/undelete")]
+    public async Task<ActionResult<ApiResponse<object>>> UndeleteProject(Guid projectId, CancellationToken ct)
+    {
+        await _adminService.UndeleteProjectAsync(_currentUser.RequiredUserId, projectId, ct);
+        return Ok(ApiResponse<object>.Ok(new { message = "Đã khôi phục dự án bị xóa mềm." }));
+    }
+
+    /// <summary>[UC-46 | SysAdmin] Lịch sử các thông báo toàn hệ thống đã phát</summary>
+    [HttpGet("announcements")]
+    public async Task<ActionResult<ApiResponse<List<AdminAnnouncementHistoryItemDto>>>> GetAnnouncements(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var paged = await _adminService.GetAnnouncementsAsync(_currentUser.RequiredUserId, page, pageSize, ct);
+        return Ok(ApiResponse<List<AdminAnnouncementHistoryItemDto>>.Ok(paged.Items, paged.Meta));
+    }
+
+    /// <summary>[UC-46 | SysAdmin] Gửi thông báo toàn hệ thống (System Broadcast) Realtime tới người dùng</summary>
+    [HttpPost("announcements")]
+    public async Task<ActionResult<ApiResponse<AdminAnnouncementResultDto>>> SendAnnouncement(
+        [FromBody] AdminSendAnnouncementRequest req, CancellationToken ct)
+    {
+        var result = await _adminService.SendAnnouncementAsync(_currentUser.RequiredUserId, req, ct);
+        return StatusCode(StatusCodes.Status201Created, ApiResponse<AdminAnnouncementResultDto>.Ok(result));
+    }
+
+    /// <summary>[UC-47 | SysAdmin] Xuất Nhật ký Hệ thống (SystemAuditLogs) ra Excel (.xlsx) hoặc CSV (.csv)</summary>
+    [HttpGet("audit-logs/export")]
+    public async Task<IActionResult> ExportAuditLogs(
+        [FromQuery] string format = "xlsx",
+        [FromQuery] string? action = null,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        CancellationToken ct = default)
+    {
+        var file = await _adminService.ExportAuditLogsAsync(_currentUser.RequiredUserId, format, action, from, to, ct);
+        return File(file.Content, file.ContentType, file.FileName);
+    }
 }

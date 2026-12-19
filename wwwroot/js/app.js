@@ -46,6 +46,8 @@
       activeTab: "overview",
       users: { search: "", status: "", role: "", page: 1 },
       workspaces: { search: "", status: "all", page: 1 },
+      projects: { search: "", workspaceId: "", status: "all", page: 1 },
+      announcements: { page: 1 },
       audits: { action: "", from: "", to: "", page: 1 }
     }
   };
@@ -359,6 +361,8 @@
       activeTab: "overview",
       users: { search: "", status: "", role: "", page: 1 },
       workspaces: { search: "", status: "all", page: 1 },
+      projects: { search: "", workspaceId: "", status: "all", page: 1 },
+      announcements: { page: 1 },
       audits: { action: "", from: "", to: "", page: 1 }
     };
     document.getElementById("app-shell").classList.remove("admin-portal-mode");
@@ -618,8 +622,8 @@
     }
 
     const notifHtml = items.map(n => `
-      <div class="notif-item ${n.isRead ? "" : "unread"}" data-notif-id="${esc(n.id)}" data-notif-task="${esc(n.taskId || "")}" data-notif-project="${esc(n.projectId || "")}" data-notif-workspace="${esc(n.workspaceId || "")}" data-notif-event="${esc(n.eventType || "")}" data-notif-action="${esc(n.actionUrl || "")}">
-        <strong>${esc(n.title)}</strong>
+      <div class="notif-item ${n.isRead ? "" : "unread"} ${n.eventType === "SystemAnnouncement" ? "system-announcement" : ""}" data-notif-id="${esc(n.id)}" data-notif-task="${esc(n.taskId || "")}" data-notif-project="${esc(n.projectId || "")}" data-notif-workspace="${esc(n.workspaceId || "")}" data-notif-event="${esc(n.eventType || "")}" data-notif-action="${esc(n.actionUrl || "")}">
+        <strong>${n.eventType === "SystemAnnouncement" ? `<i class="bi bi-megaphone-fill text-primary me-1"></i>` : ""}${esc(n.title)}</strong>
         <p>${esc(n.message)}</p>
         <small>${formatDateTime(n.createdAt)}</small>
       </div>`).join("");
@@ -1679,6 +1683,35 @@
         workspaces: wsRes.data || [],
         workspacesMeta: wsRes.meta || null
       };
+    } else if (ui.activeTab === "projects") {
+      const p = new URLSearchParams({ page: String(ui.projects.page || 1), pageSize: "15", status: ui.projects.status || "all" });
+      if (ui.projects.search.trim()) p.set("search", ui.projects.search.trim());
+      if (ui.projects.workspaceId) p.set("workspaceId", ui.projects.workspaceId);
+      const [dash, prjRes, wsOptsRes] = await Promise.all([
+        api.get("/admin/dashboard"),
+        api.get(`/admin/projects?${p.toString()}`),
+        api.get("/admin/workspaces?status=all&page=1&pageSize=100")
+      ]);
+      state.adminData = {
+        ...prev,
+        dashboard: dash.data,
+        projects: prjRes.data || [],
+        projectsMeta: prjRes.meta || null,
+        allWorkspaceOptions: wsOptsRes.data || []
+      };
+    } else if (ui.activeTab === "announcements") {
+      const [dash, annRes, wsOptsRes] = await Promise.all([
+        api.get("/admin/dashboard"),
+        api.get(`/admin/announcements?page=${ui.announcements.page || 1}&pageSize=15`),
+        api.get("/admin/workspaces?status=active&page=1&pageSize=100")
+      ]);
+      state.adminData = {
+        ...prev,
+        dashboard: dash.data,
+        announcements: annRes.data || [],
+        announcementsMeta: annRes.meta || null,
+        activeWorkspaceOptions: wsOptsRes.data || []
+      };
     } else if (ui.activeTab === "audits") {
       const p = new URLSearchParams({ page: String(ui.audits.page || 1), pageSize: "20" });
       if (ui.audits.action.trim()) p.set("action", ui.audits.action.trim());
@@ -1783,8 +1816,13 @@
     const userStatusLabels = { Active: "Hoạt động", PendingVerification: "Chờ xác thực", Suspended: "Đã khóa" };
 
     return `<section class="panel">
-      <div class="panel-header">
-        <div><h2 class="panel-title">Quản lý Tài khoản Người dùng (UC-40)</h2><p class="panel-subtitle">Tra cứu, cấp/hạ quyền SystemAdmin (BR-ADMIN-01), khóa tài khoản &amp; ngắt phiên SignalR tức thì</p></div>
+      <div class="panel-header flex-wrap gap-2">
+        <div><h2 class="panel-title">Danh sách Tài khoản (UC-40 · UC-45)</h2><p class="panel-subtitle">Tạo user trực tiếp, cấp/hạ quyền Admin (BR-ADMIN-01), đặt lại mật khẩu, Force Logout hoặc khóa tức thì</p></div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-sm btn-primary" id="btn-admin-open-create-user"><i class="bi bi-person-plus-fill me-1"></i>Tạo tài khoản</button>
+          <button type="button" class="btn btn-sm btn-light" data-admin-export-users="xlsx"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
+          <button type="button" class="btn btn-sm btn-light" data-admin-export-users="csv"><i class="bi bi-filetype-csv me-1"></i>CSV</button>
+        </div>
       </div>
       <form class="admin-filter-row" id="admin-user-search-form">
         <input type="search" class="form-control form-control-sm" id="admin-user-search-input" style="max-width:260px" value="${esc(f.search)}" placeholder="Tìm theo họ tên hoặc email...">
@@ -1831,7 +1869,7 @@
                 <td>
                   <div class="d-flex flex-wrap gap-1">
                     <button type="button" class="btn btn-sm btn-light py-0 px-2" data-admin-user-detail="${esc(u.id)}" title="Xem chi tiết tài khoản">Chi tiết</button>
-                    ${!isSelf ? `${roleBtn}${statusBtn}` : ""}
+                    ${!isSelf ? `${roleBtn}<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-admin-open-reset-pwd="${esc(u.id)}" data-user-email="${esc(u.email)}" title="Đặt lại mật khẩu khẩn cấp">Đặt lại MK</button><button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-admin-force-logout="${esc(u.id)}" data-user-email="${esc(u.email)}" title="Đăng xuất mọi phiên đang mở mà không khóa tài khoản">Force Logout</button>${statusBtn}` : ""}
                   </div>
                 </td>
               </tr>`;
@@ -1887,14 +1925,147 @@
     </section>`;
   }
 
+  function renderAdminProjectsTab() {
+    const list = state.adminData?.projects || [];
+    const meta = state.adminData?.projectsMeta;
+    const wsOpts = state.adminData?.allWorkspaceOptions || [];
+    const f = state.adminUi.projects;
+
+    return `<section class="panel">
+      <div class="panel-header">
+        <div><h2 class="panel-title">Quản lý Toàn bộ Dự án (UC-44)</h2><p class="panel-subtitle">Giám sát mọi dự án xuyên suốt hệ thống, Lưu trữ chỉ đọc (BR-14), Xóa mềm (BR-13) và Khôi phục</p></div>
+      </div>
+      <form class="admin-filter-row" id="admin-prj-search-form">
+        <input type="search" class="form-control form-control-sm" id="admin-prj-search-input" style="max-width:240px" value="${esc(f.search)}" placeholder="Tìm tên dự án, mã KEY hoặc Team...">
+        <select class="form-select form-select-sm" id="admin-prj-ws-filter" style="width:190px">
+          <option value="" ${f.workspaceId === "" ? "selected" : ""}>Mọi Workspace</option>
+          ${wsOpts.map(w => `<option value="${esc(w.id)}" ${f.workspaceId === w.id ? "selected" : ""}>${esc(w.name)}${w.isDeleted ? " (Đã xóa)" : ""}</option>`).join("")}
+        </select>
+        <select class="form-select form-select-sm" id="admin-prj-status-filter" style="width:165px">
+          <option value="all" ${f.status === "all" ? "selected" : ""}>Mọi trạng thái</option>
+          <option value="active" ${f.status === "active" ? "selected" : ""}>Đang hoạt động</option>
+          <option value="archived" ${f.status === "archived" ? "selected" : ""}>Lưu trữ (Archived)</option>
+          <option value="onhold" ${f.status === "onhold" ? "selected" : ""}>Tạm dừng (OnHold)</option>
+          <option value="deleted" ${f.status === "deleted" ? "selected" : ""}>Đã xóa mềm</option>
+        </select>
+        <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search me-1"></i>Tìm</button>
+      </form>
+      <div class="backlog-table-wrap">
+        <table class="backlog-table">
+          <thead><tr><th>Dự án</th><th>Workspace</th><th>Người tạo</th><th>Tiến độ</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+          <tbody>
+            ${list.length ? list.map(p => {
+              const pct = p.taskCount ? Math.round((p.doneTaskCount / p.taskCount) * 100) : 0;
+              let actions = `<button type="button" class="btn btn-sm btn-light py-0 px-2" data-admin-prj-detail="${esc(p.id)}">Chi tiết</button>`;
+              if (p.isDeleted) {
+                actions += `<button type="button" class="btn btn-sm btn-outline-success py-0 px-2" data-admin-prj-undelete="${esc(p.id)}" data-prj-name="${esc(p.name)}">Khôi phục xóa</button>`;
+              } else {
+                actions += p.status === "Archived"
+                  ? `<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" data-admin-prj-restore="${esc(p.id)}" data-prj-name="${esc(p.name)}">Mở lại Active</button>`
+                  : `<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-admin-prj-archive="${esc(p.id)}" data-prj-name="${esc(p.name)}">Lưu trữ</button>`;
+                actions += `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" data-admin-prj-delete="${esc(p.id)}" data-prj-name="${esc(p.name)}">Xóa mềm</button>`;
+              }
+              return `<tr>
+                <td><strong>${esc(p.name)}</strong> <code class="ms-1">${esc(p.projectKey)}</code><div class="small text-muted">${esc(p.visibility)} · ${p.memberCount} thành viên</div></td>
+                <td><strong>${esc(p.workspaceName)}</strong>${p.isWorkspaceDeleted ? ` <span class="status-pill Deleted ms-1">Team đã xóa</span>` : ""}</td>
+                <td>${esc(p.createdByName)}</td>
+                <td><strong>${p.doneTaskCount}/${p.taskCount}</strong> việc (${pct}%)</td>
+                <td>${p.isDeleted ? `<span class="status-pill Deleted">Đã xóa mềm</span>` : `<span class="status-pill ${esc(p.status)}">${esc(p.status)}</span>`}</td>
+                <td><div class="d-flex flex-wrap gap-1">${actions}</div></td>
+              </tr>`;
+            }).join("") : `<tr><td colspan="6" class="text-center text-muted py-4">Không có dự án nào phù hợp bộ lọc.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+      ${renderAdminPager(meta, "data-admin-page-projects")}
+    </section>`;
+  }
+
+  function renderAdminAnnouncementsTab() {
+    const history = state.adminData?.announcements || [];
+    const meta = state.adminData?.announcementsMeta;
+    const wsOpts = state.adminData?.activeWorkspaceOptions || [];
+    const sevLabels = { Info: "Thông tin", Warning: "Cảnh báo", Maintenance: "Bảo trì" };
+    const audLabels = { AllActiveUsers: "Toàn bộ User Active", WorkspaceOwnersOnly: "Chỉ Workspace Owners", SpecificWorkspace: "Workspace cụ thể" };
+
+    return `<div class="report-grid">
+      <section class="panel">
+        <div class="panel-header">
+          <div><h2 class="panel-title">Phát Thông báo Toàn hệ thống (UC-46)</h2><p class="panel-subtitle">Đẩy thông báo Realtime qua SignalR và lưu vào hộp chuông của người nhận</p></div>
+        </div>
+        <form id="admin-announcement-form" class="p-3 pt-0 d-grid gap-3">
+          <div>
+            <label class="form-label" for="adm-ann-title">Tiêu đề thông báo</label>
+            <input class="form-control" id="adm-ann-title" maxlength="150" placeholder="VD: Lịch bảo trì máy chủ 23:00 tối nay" required>
+          </div>
+          <div>
+            <label class="form-label" for="adm-ann-message">Nội dung chi tiết</label>
+            <textarea class="form-control" id="adm-ann-message" rows="4" maxlength="2000" placeholder="Nhập nội dung thông báo gửi tới người dùng..." required></textarea>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label" for="adm-ann-severity">Mức độ</label>
+              <select class="form-select" id="adm-ann-severity">
+                <option value="Info">Thông tin (Info)</option>
+                <option value="Warning">Cảnh báo (Warning)</option>
+                <option value="Maintenance">Bảo trì (Maintenance)</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="adm-ann-audience">Phạm vi người nhận</label>
+              <select class="form-select" id="adm-ann-audience">
+                <option value="AllActiveUsers">Toàn bộ người dùng Active</option>
+                <option value="WorkspaceOwnersOnly">Chỉ Chủ sở hữu Team (Owners)</option>
+                <option value="SpecificWorkspace">1 Workspace cụ thể</option>
+              </select>
+            </div>
+          </div>
+          <div id="adm-ann-ws-wrap" class="d-none">
+            <label class="form-label" for="adm-ann-ws-select">Chọn Workspace nhận thông báo</label>
+            <select class="form-select" id="adm-ann-ws-select">
+              <option value="">-- Chọn Workspace --</option>
+              ${wsOpts.map(w => `<option value="${esc(w.id)}">${esc(w.name)} (${w.memberCount} thành viên)</option>`).join("")}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-send-fill me-1"></i>Phát thông báo ngay</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div><h2 class="panel-title">Lịch sử Thông báo đã gửi</h2><p class="panel-subtitle">Ghi nhận tự động trong SystemAuditLogs</p></div>
+        </div>
+        <div class="backlog-table-wrap">
+          <table class="backlog-table">
+            <thead><tr><th>Thông báo</th><th>Mức độ</th><th>Phạm vi</th><th>Người nhận</th><th>Thời gian</th></tr></thead>
+            <tbody>
+              ${history.length ? history.map(h => `<tr>
+                <td><strong>${esc(h.title)}</strong><div class="small text-muted" style="max-width:260px;white-space:pre-wrap">${esc(h.message)}</div></td>
+                <td><span class="severity-pill ${esc(h.severity)}">${esc(sevLabels[h.severity] || h.severity)}</span></td>
+                <td class="small">${esc(audLabels[h.audience] || h.audience)}${h.targetWorkspaceName ? `<div class="text-muted">${esc(h.targetWorkspaceName)}</div>` : ""}</td>
+                <td><strong>${h.recipientCount}</strong></td>
+                <td class="text-nowrap">${formatDateTime(h.sentAt)}</td>
+              </tr>`).join("") : `<tr><td colspan="5" class="text-center text-muted py-4">Chưa có thông báo toàn hệ thống nào được phát.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        ${renderAdminPager(meta, "data-admin-page-ann")}
+      </section>
+    </div>`;
+  }
+
   function renderAdminAuditsTab() {
     const audits = state.adminData?.audits || [];
     const meta = state.adminData?.auditsMeta;
     const f = state.adminUi.audits;
 
     return `<section class="panel">
-      <div class="panel-header">
-        <div><h2 class="panel-title">Nhật ký Bảo mật &amp; Quản trị Hệ thống (UC-42)</h2><p class="panel-subtitle">Tra cứu toàn bộ thao tác nhạy cảm, đổi vai trò, khóa tài khoản và quản trị Workspace</p></div>
+      <div class="panel-header flex-wrap gap-2">
+        <div><h2 class="panel-title">Nhật ký Bảo mật &amp; Quản trị Hệ thống (UC-42 · UC-47)</h2><p class="panel-subtitle">Tra cứu toàn bộ thao tác nhạy cảm, đổi vai trò, khóa tài khoản và quản trị Workspace/Dự án</p></div>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-sm btn-light" data-admin-export-audits="xlsx"><i class="bi bi-file-earmark-excel me-1"></i>Xuất Excel</button>
+          <button type="button" class="btn btn-sm btn-light" data-admin-export-audits="csv"><i class="bi bi-filetype-csv me-1"></i>Xuất CSV</button>
+        </div>
       </div>
       <form class="admin-filter-row" id="admin-audit-filter-form">
         <input type="search" class="form-control form-control-sm" id="admin-audit-action-input" style="max-width:250px" value="${esc(f.action)}" placeholder="Lọc theo hành động hoặc email...">
@@ -1930,10 +2101,12 @@
     const tab = state.adminUi.activeTab || "overview";
 
     const headingByTab = {
-      overview: ["QUẢN TRỊ HỆ THỐNG", "Tổng quan Hệ thống", "Giám sát tăng trưởng người dùng, Teams/Workspaces, dự án, kết nối Realtime và dung lượng lưu trữ."],
-      users: ["QUẢN TRỊ TÀI KHOẢN · UC-40", "Quản lý Tài khoản", "Tra cứu, kích hoạt, khóa/mở khóa (ForceLogout) và cấp/hạ quyền SystemAdmin (BR-ADMIN-01)."],
+      overview: ["QUẢN TRỊ HỆ THỐNG · UC-41", "Tổng quan Hệ thống", "Giám sát tăng trưởng người dùng, Teams/Workspaces, dự án, kết nối Realtime và dung lượng lưu trữ."],
+      users: ["QUẢN TRỊ TÀI KHOẢN · UC-40 · UC-45", "Quản lý Tài khoản", "Tạo user, kích hoạt, đặt lại mật khẩu khẩn cấp, Force Logout, khóa/mở khóa và cấp/hạ quyền SystemAdmin."],
       workspaces: ["QUẢN TRỊ WORKSPACES · UC-43", "Quản lý Workspaces", "Giám sát toàn bộ Teams trên hệ thống, xem thành viên/dự án, chuyển Owner khẩn cấp, xóa mềm và khôi phục."],
-      audits: ["BẢO MẬT & KIỂM TOÁN · UC-42", "Nhật ký Hệ thống", "Tra cứu toàn bộ sự kiện bảo mật và hành động quản trị cấp hệ thống theo thời gian & địa chỉ IP."]
+      projects: ["QUẢN TRỊ DỰ ÁN · UC-44", "Quản lý Dự án", "Giám sát mọi dự án trên nền tảng, Lưu trữ chỉ đọc (BR-14), Xóa mềm (BR-13) và Khôi phục."],
+      announcements: ["THÔNG BÁO TOÀN HỆ THỐNG · UC-46", "Thông báo Hệ thống", "Soạn và phát thông báo bảo trì / thông báo chung Realtime tới toàn bộ người dùng hoặc nhóm mục tiêu."],
+      audits: ["BẢO MẬT & KIỂM TOÁN · UC-42 · UC-47", "Nhật ký Hệ thống", "Tra cứu và xuất Excel/CSV toàn bộ sự kiện bảo mật và hành động quản trị cấp hệ thống."]
     };
     const [eyebrow, title, subtitle] = headingByTab[tab] || headingByTab.overview;
 
@@ -1948,6 +2121,8 @@
     let tabBody = "";
     if (tab === "users") tabBody = renderAdminUsersTab();
     else if (tab === "workspaces") tabBody = renderAdminWorkspacesTab();
+    else if (tab === "projects") tabBody = renderAdminProjectsTab();
+    else if (tab === "announcements") tabBody = renderAdminAnnouncementsTab();
     else if (tab === "audits") tabBody = renderAdminAuditsTab();
     else tabBody = renderAdminOverviewTab(d);
 
@@ -2067,6 +2242,43 @@
     } catch (err) { handleError(err); }
   }
 
+  async function openAdminProjectDetail(projectId) {
+    try {
+      const res = await api.get(`/admin/projects/${projectId}`);
+      const p = res.data;
+      document.getElementById("admin-detail-content").innerHTML = `
+        <div class="modal-header border-bottom">
+          <div>
+            <span class="eyebrow">CHI TIẾT DỰ ÁN · UC-44</span>
+            <h2 class="modal-title">${esc(p.name)} <code class="ms-1">${esc(p.projectKey)}</code></h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body small">
+          <div class="detail-section">
+            <h6>Thông tin chung</h6>
+            <div class="d-grid gap-1">
+              <div class="d-flex justify-content-between"><span class="text-muted">Workspace:</span><strong>${esc(p.workspaceName)}</strong></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Người tạo:</span><span>${esc(p.createdByName)} (${esc(p.createdByEmail)})</span></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Trạng thái / Quyền xem:</span><span>${p.isDeleted ? `<span class="status-pill Deleted">Đã xóa mềm</span>` : `<span class="status-pill ${esc(p.status)}">${esc(p.status)}</span>`} · ${esc(p.visibility)}</span></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Phân bố công việc (${p.totalTasks}):</span><strong>ToDo ${p.todoTasks} · Doing ${p.inProgressTasks} · Review ${p.inReviewTasks} · Done ${p.doneTasks}</strong></div>
+              <div class="d-flex justify-content-between"><span class="text-muted">Tệp đính kèm:</span><span>${p.attachmentCount} tệp (${(p.attachmentBytes / 1024).toFixed(1)} KB)</span></div>
+              ${p.description ? `<div class="mt-2 pt-2 border-top text-muted">${esc(p.description)}</div>` : ""}
+            </div>
+          </div>
+          <div class="detail-section mb-0">
+            <h6>Thành viên Dự án (${p.members.length})</h6>
+            ${p.members.length ? p.members.map(m => `
+              <div class="d-flex align-items-center justify-content-between py-1 border-bottom">
+                <div><strong>${esc(m.fullName)}</strong> <span class="text-muted">(${esc(m.email)})</span></div>
+                <span class="badge-role">${esc(roleLabels[m.role] || m.role)}</span>
+              </div>`).join("") : `<div class="text-muted">Chưa có thành viên nào.</div>`}
+          </div>
+        </div>`;
+      modals.adminDetail.show();
+    } catch (err) { handleError(err); }
+  }
+
   function openAdminAuditDetail(auditId, source) {
     const pool = source === "recent" ? (state.adminData?.recentAudits || []) : (state.adminData?.audits || []);
     const a = pool.find(x => String(x.id) === String(auditId));
@@ -2112,6 +2324,8 @@
         overview: "Tổng quan hệ thống",
         users: "Quản lý tài khoản",
         workspaces: "Quản lý Workspaces",
+        projects: "Quản lý Dự án",
+        announcements: "Thông báo hệ thống",
         audits: "Nhật ký hệ thống"
       };
       const d = state.adminData?.dashboard;
@@ -2119,8 +2333,10 @@
       document.getElementById("breadcrumb-current").textContent = adminTabTitles[state.adminUi.activeTab] || "Quản trị hệ thống";
       const uCountEl = document.getElementById("admin-nav-users-count");
       const wCountEl = document.getElementById("admin-nav-ws-count");
+      const pCountEl = document.getElementById("admin-nav-prj-count");
       if (uCountEl && d) uCountEl.textContent = d.totalUsers || 0;
       if (wCountEl && d) wCountEl.textContent = (d.totalWorkspaces || 0) + (d.deletedWorkspaces || 0);
+      if (pCountEl && d) pCountEl.textContent = (d.totalProjects || 0) + (d.deletedProjects || 0);
       document.querySelectorAll("#admin-side-nav .nav-link").forEach(link => {
         link.classList.toggle("active", link.dataset.adminTab === state.adminUi.activeTab);
       });
@@ -3610,6 +3826,142 @@
         return;
       }
 
+      // UC-45: Create User, Emergency Reset Password, Force Logout
+      if (e.target.closest("#btn-admin-open-create-user")) {
+        document.getElementById("admin-create-user-form")?.reset();
+        modals.adminCreateUser.show();
+        return;
+      }
+
+      const openResetPwdBtn = e.target.closest("[data-admin-open-reset-pwd]");
+      if (openResetPwdBtn) {
+        document.getElementById("admin-reset-pwd-form")?.reset();
+        document.getElementById("adm-rp-user-id").value = openResetPwdBtn.dataset.adminOpenResetPwd;
+        document.getElementById("adm-rp-user-label").innerHTML = `Đặt lại mật khẩu khẩn cấp cho <strong>${esc(openResetPwdBtn.dataset.userEmail || "")}</strong>. Toàn bộ phiên đăng nhập hiện tại sẽ bị thu hồi.`;
+        modals.adminResetPwd.show();
+        return;
+      }
+
+      const forceLogoutBtn = e.target.closest("[data-admin-force-logout]");
+      if (forceLogoutBtn) {
+        const email = forceLogoutBtn.dataset.userEmail || "";
+        const input = window.prompt(`Buộc đăng xuất toàn bộ phiên của ${email} (tài khoản vẫn Active)? Nhập lý do (tùy chọn):`, "");
+        if (input === null) return;
+        try {
+          const res = await api.post(`/admin/users/${forceLogoutBtn.dataset.adminForceLogout}/force-logout`, { reason: input.trim() || null });
+          showToast(`Đã đăng xuất ${res.data?.revokedSessions ?? 0} phiên hoạt động của ${email}.`);
+          await loadAdminData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      // UC-44: Global Projects Oversight Actions
+      const adminPrjDetailBtn = e.target.closest("[data-admin-prj-detail]");
+      if (adminPrjDetailBtn) {
+        await openAdminProjectDetail(adminPrjDetailBtn.dataset.adminPrjDetail);
+        return;
+      }
+
+      const adminPrjArchiveBtn = e.target.closest("[data-admin-prj-archive]");
+      if (adminPrjArchiveBtn) {
+        const name = adminPrjArchiveBtn.dataset.prjName || "";
+        const input = window.prompt(`Lưu trữ dự án "${name}" sang chế độ Chỉ đọc (BR-14)? Lý do (tùy chọn):`, "");
+        if (input === null) return;
+        try {
+          await api.post(`/admin/projects/${adminPrjArchiveBtn.dataset.adminPrjArchive}/archive`, { reason: input.trim() || null });
+          showToast(`Đã lưu trữ dự án "${name}".`);
+          await loadAdminData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const adminPrjRestoreBtn = e.target.closest("[data-admin-prj-restore]");
+      if (adminPrjRestoreBtn) {
+        const name = adminPrjRestoreBtn.dataset.prjName || "";
+        try {
+          await api.post(`/admin/projects/${adminPrjRestoreBtn.dataset.adminPrjRestore}/restore`);
+          showToast(`Đã mở lại dự án "${name}" sang Active.`);
+          await loadAdminData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const adminPrjDelBtn = e.target.closest("[data-admin-prj-delete]");
+      if (adminPrjDelBtn) {
+        const name = adminPrjDelBtn.dataset.prjName || "";
+        const input = window.prompt(`Xóa mềm dự án "${name}" (BR-13)? Nhập lý do (tùy chọn):`, "");
+        if (input === null) return;
+        try {
+          await api.delete(`/admin/projects/${adminPrjDelBtn.dataset.adminPrjDelete}`, { reason: input.trim() || null });
+          showToast(`Đã xóa mềm dự án "${name}".`);
+          await loadAdminData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const adminPrjUndeleteBtn = e.target.closest("[data-admin-prj-undelete]");
+      if (adminPrjUndeleteBtn) {
+        const name = adminPrjUndeleteBtn.dataset.prjName || "";
+        try {
+          await api.post(`/admin/projects/${adminPrjUndeleteBtn.dataset.adminPrjUndelete}/undelete`);
+          showToast(`Đã khôi phục dự án "${name}".`);
+          await loadAdminData();
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const adminPagePrjBtn = e.target.closest("[data-admin-page-projects]");
+      if (adminPagePrjBtn) {
+        state.adminUi.projects.page = Number(adminPagePrjBtn.dataset.adminPageProjects) || 1;
+        await loadAdminData();
+        render();
+        return;
+      }
+
+      const adminPageAnnBtn = e.target.closest("[data-admin-page-ann]");
+      if (adminPageAnnBtn) {
+        state.adminUi.announcements.page = Number(adminPageAnnBtn.dataset.adminPageAnn) || 1;
+        await loadAdminData();
+        render();
+        return;
+      }
+
+      // UC-47: Export Admin Users & Audit Logs (.xlsx / .csv)
+      const exportUsersBtn = e.target.closest("[data-admin-export-users]");
+      if (exportUsersBtn) {
+        const fmt = exportUsersBtn.dataset.adminExportUsers || "xlsx";
+        const f = state.adminUi.users;
+        const p = new URLSearchParams({ format: fmt });
+        if (f.search.trim()) p.set("search", f.search.trim());
+        if (f.status) p.set("status", f.status);
+        if (f.role) p.set("role", f.role);
+        try {
+          await api.downloadFile(`/admin/users/export?${p.toString()}`, `aligno-users.${fmt}`);
+          showToast(`Đã tải xuống danh sách người dùng (.${fmt}).`);
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      const exportAuditsBtn = e.target.closest("[data-admin-export-audits]");
+      if (exportAuditsBtn) {
+        const fmt = exportAuditsBtn.dataset.adminExportAudits || "xlsx";
+        const f = state.adminUi.audits;
+        const p = new URLSearchParams({ format: fmt });
+        if (f.action.trim()) p.set("action", f.action.trim());
+        if (f.from) p.set("from", new Date(`${f.from}T00:00:00Z`).toISOString());
+        if (f.to) p.set("to", new Date(`${f.to}T23:59:59Z`).toISOString());
+        try {
+          await api.downloadFile(`/admin/audit-logs/export?${p.toString()}`, `aligno-audit-logs.${fmt}`);
+          showToast(`Đã tải xuống Nhật ký Hệ thống (.${fmt}).`);
+        } catch (err) { handleError(err); }
+        return;
+      }
+
       const delSubtaskBtn = e.target.closest("[data-delete-subtask]");
       if (delSubtaskBtn) {
         try {
@@ -3884,6 +4236,27 @@
         state.adminUi.workspaces.page = 1;
         await loadAdminData();
         render();
+        return;
+      }
+
+      if (e.target.id === "admin-prj-ws-filter") {
+        state.adminUi.projects.workspaceId = e.target.value;
+        state.adminUi.projects.page = 1;
+        await loadAdminData();
+        render();
+        return;
+      }
+
+      if (e.target.id === "admin-prj-status-filter") {
+        state.adminUi.projects.status = e.target.value;
+        state.adminUi.projects.page = 1;
+        await loadAdminData();
+        render();
+        return;
+      }
+
+      if (e.target.id === "adm-ann-audience") {
+        document.getElementById("adm-ann-ws-wrap")?.classList.toggle("d-none", e.target.value !== "SpecificWorkspace");
         return;
       }
 
@@ -4200,6 +4573,80 @@
           await loadAdminData();
           render();
         } catch (err) { handleError(err); }
+      } else if (e.target.id === "admin-prj-search-form") {
+        e.preventDefault();
+        state.adminUi.projects.search = document.getElementById("admin-prj-search-input")?.value || "";
+        state.adminUi.projects.page = 1;
+        await loadAdminData();
+        render();
+      } else if (e.target.id === "admin-create-user-form") {
+        e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          const res = await api.post("/admin/users", {
+            fullName: document.getElementById("adm-cu-name").value.trim(),
+            email: document.getElementById("adm-cu-email").value.trim(),
+            password: document.getElementById("adm-cu-password").value,
+            jobTitle: document.getElementById("adm-cu-job").value.trim() || null,
+            systemRole: document.getElementById("adm-cu-role").value
+          });
+          modals.adminCreateUser.hide();
+          showToast(`Đã tạo & kích hoạt tài khoản ${res.data.email} thành công!`);
+          await loadAdminData();
+          render();
+        } catch (err) {
+          handleError(err);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      } else if (e.target.id === "admin-reset-pwd-form") {
+        e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          const uid = document.getElementById("adm-rp-user-id").value;
+          await api.post(`/admin/users/${uid}/reset-password`, {
+            newPassword: document.getElementById("adm-rp-password").value,
+            reason: document.getElementById("adm-rp-reason").value.trim() || null
+          });
+          modals.adminResetPwd.hide();
+          showToast("Đã đặt lại mật khẩu và đăng xuất toàn bộ phiên cũ.");
+          await loadAdminData();
+          render();
+        } catch (err) {
+          handleError(err);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      } else if (e.target.id === "admin-announcement-form") {
+        e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        const audience = document.getElementById("adm-ann-audience").value;
+        const targetWorkspaceId = audience === "SpecificWorkspace" ? (document.getElementById("adm-ann-ws-select").value || null) : null;
+        if (audience === "SpecificWorkspace" && !targetWorkspaceId) {
+          showToast("Vui lòng chọn Workspace nhận thông báo.", true);
+          return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+          const res = await api.post("/admin/announcements", {
+            title: document.getElementById("adm-ann-title").value.trim(),
+            message: document.getElementById("adm-ann-message").value.trim(),
+            severity: document.getElementById("adm-ann-severity").value,
+            audience,
+            targetWorkspaceId
+          });
+          e.target.reset();
+          document.getElementById("adm-ann-ws-wrap")?.classList.add("d-none");
+          showToast(`Đã phát thông báo tới ${res.data.recipientCount} người dùng!`);
+          await loadAdminData();
+          render();
+        } catch (err) {
+          handleError(err);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
       }
     });
 
@@ -4290,7 +4737,9 @@
     createWorkspace: bootstrap.Modal.getOrCreateInstance(document.getElementById("create-workspace-modal")),
     workspace: bootstrap.Modal.getOrCreateInstance(document.getElementById("workspace-modal")),
     inviteDecision: bootstrap.Modal.getOrCreateInstance(document.getElementById("invite-decision-modal")),
-    adminDetail: bootstrap.Modal.getOrCreateInstance(document.getElementById("admin-detail-modal"))
+    adminDetail: bootstrap.Modal.getOrCreateInstance(document.getElementById("admin-detail-modal")),
+    adminCreateUser: bootstrap.Modal.getOrCreateInstance(document.getElementById("admin-create-user-modal")),
+    adminResetPwd: bootstrap.Modal.getOrCreateInstance(document.getElementById("admin-reset-pwd-modal"))
   };
 
   wireRealtimeListeners();
