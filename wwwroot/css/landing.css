@@ -87,6 +87,21 @@
 .trust-inner > p { margin: 0 0 22px; color: #a6a8b5; font-size: 8px; font-weight: 700; letter-spacing: 1.4px; text-align: center; }
 .trust-logos { display: flex; align-items: center; justify-content: space-around; gap: 20px; color: #a4a6b4; }
 .trust-logos span { display: flex; align-items: center; gap: 6px; font: 700 14px var(--font-display); letter-spacing: -.3px; }.trust-logos i { color: #b4b1d5; font-size: 17px; }
+.people-section { padding: 30px 0 90px; background: #fff; }
+.people-heading { display: flex; align-items: end; justify-content: space-between; gap: 35px; margin-bottom: 28px; }
+.people-heading h2 { margin: 11px 0 0; color: #25263d; font-size: clamp(30px, 3.3vw, 42px); font-weight: 800; letter-spacing: -1.8px; line-height: 1.14; }
+.people-heading h2 span { color: var(--primary); }
+.people-heading p { max-width: 330px; margin: 0 0 3px; color: #888c9f; font-size: 12px; line-height: 1.8; }
+.people-gallery { display: grid; grid-template-columns: 1.35fr .825fr .825fr; gap: 14px; }
+.people-photo { position: relative; min-height: 265px; margin: 0; overflow: hidden; border-radius: 14px; background: #eeedf8; box-shadow: 0 14px 35px #3e396d12; }
+.people-photo img { width: 100%; height: 100%; object-fit: cover; transition: transform .45s ease; }
+.people-photo::after { position: absolute; inset: 0; content: ""; background: linear-gradient(180deg, transparent 42%, #1d1d344f 100%); pointer-events: none; }
+.people-photo:hover img { transform: scale(1.05); }
+.people-photo figcaption { position: absolute; z-index: 1; right: 17px; bottom: 15px; left: 17px; display: grid; gap: 3px; color: #fff; }
+.people-photo figcaption strong { font: 700 15px var(--font-display); }
+.people-photo figcaption span { font-size: 10px; opacity: .88; }
+.people-photo-wide { min-height: 310px; }
+.people-credit { margin: 10px 0 0; color: #b0b2bd; font-size: 9px; text-align: right; }
 .section-pad { padding: 90px 0; }
 .features-section { background: #fbfbfe; }
 .section-intro { max-width: 560px; margin: 0 auto 43px; text-align: center; }
@@ -215,6 +230,7 @@
   .preview-lower { gap: 5px; margin-top: 6px; }.preview-chart-card, .preview-activity-card { padding: 6px; }.preview-chart { height: 57px; }.preview-activity-card { gap: 6px; }
   .floating-note { padding: 8px 9px; }.note-top { top: 1px; }.note-bottom { bottom: 15px; }.hero-art-caption { right: 9%; bottom: -4px; }
   .trust-logos { flex-wrap: wrap; justify-content: center; column-gap: 28px; row-gap: 16px; }.trust-logos span { font-size: 12px; }
+  .people-section { padding: 20px 0 65px; }.people-heading { display: grid; gap: 15px; margin-bottom: 20px; }.people-heading p { max-width: 500px; margin: 0; }.people-gallery { grid-template-columns: 1fr 1fr; }.people-photo-wide { grid-column: 1/-1; min-height: 245px; }.people-photo { min-height: 190px; }
   .section-pad { padding: 65px 0; }.feature-grid { grid-template-columns: 1fr; }.feature-card-large { grid-column: auto; grid-template-columns: 1fr; gap: 5px; padding-bottom: 0; }.feature-card-copy { padding-bottom: 6px; }.feature-board { height: 190px; }
   .workflow-container { grid-template-columns: 1fr; }.workflow-visual { min-height: 400px; }.workflow-copy > p { margin: 0; }
   .pricing-section { padding-top: 0; padding-bottom: 65px; }.pricing-panel { grid-template-columns: 1fr; padding: 30px 25px 5px; }.pricing-art { min-height: 235px; }.pricing-orbit { width: 180px; height: 180px; }.note-plan { left: 3%; }.note-move { right: 1%; }
@@ -232,6 +248,7 @@
   .floating-note strong { font-size: 7px; }.floating-note small { font-size: 6px; }.note-icon { width: 22px; height: 22px; }.note-top { right: -2%; }.note-bottom { left: 0; }
   .hero-art-caption { right: 4%; font-size: 7px; }.hero-bottom { padding-right: 17px; padding-left: 17px; font-size: 8px; }
   .section-intro h2, .workflow-copy h2 { font-size: 32px; }.feature-card { padding: 20px; }.feature-board { gap: 4px; padding-right: 6px; padding-left: 6px; }
+  .people-heading h2 { font-size: 31px; }.people-gallery { gap: 9px; }.people-photo-wide { min-height: 205px; }.people-photo { min-height: 155px; border-radius: 10px; }.people-photo figcaption { right: 10px; bottom: 10px; left: 10px; }.people-photo figcaption strong { font-size: 11px; }.people-photo figcaption span { font-size: 8px; }.people-credit { font-size: 8px; }
   .workflow-visual { min-height: 360px; }.workflow-blob { width: 300px; height: 300px; }.focus-card { padding: 16px; }.floating-check { right: -3px; bottom: 51px; }
   .pricing-panel { padding-right: 19px; padding-left: 19px; }.pricing-copy h2 { font-size: 32px; }.pricing-art { min-height: 210px; }.pricing-note { padding: 9px 10px; }.note-plan { top: 30px; left: 0; }.note-move { right: -1%; bottom: 28px; }
   .footer-links { gap: 10px; }.footer-bottom { flex-direction: column; gap: 7px; }
