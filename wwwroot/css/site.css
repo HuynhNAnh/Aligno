@@ -402,6 +402,27 @@ body { font-size: 16px; }
 .demo-role-btn small { font-size: 11px; color: var(--muted); }
 .demo-role-admin { grid-column: span 2; }
 
+.topbar-new-team-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--primary);
+  border-color: var(--line);
+}
+.topbar-new-team-btn:hover {
+  border-color: var(--primary);
+  background: #fff0e9;
+  color: var(--primary-dark);
+}
+@media (max-width: 480px) {
+  .topbar-new-team-btn span { display: none; }
+  .topbar-new-team-btn { padding: 0 9px; }
+}
+
 .workspace-switcher-wrap {
   display: flex;
   align-items: center;

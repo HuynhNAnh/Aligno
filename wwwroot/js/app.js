@@ -886,7 +886,8 @@
         : "Hãy chờ Workspace Owner / Admin tạo dự án và phân quyền cho bạn."}</p>
       <div class="d-flex justify-content-center gap-2 flex-wrap">
         ${canCreatePrj ? `<button class="btn btn-primary" id="empty-create-project"><i class="bi bi-plus-lg me-1"></i>Tạo dự án đầu tiên</button>` : ""}
-        <button class="btn btn-light" id="empty-manage-team"><i class="bi bi-people me-1"></i>Quản lý Team &amp; Mời thành viên</button>
+        <button class="btn btn-light" id="empty-manage-team"><i class="bi bi-people me-1"></i>Thành viên &amp; Lời mời</button>
+        <button class="btn btn-light" id="empty-create-team"><i class="bi bi-plus-circle me-1"></i>Tạo Team mới</button>
       </div>
     </div>`;
   }
@@ -2439,6 +2440,7 @@
     });
 
     document.getElementById("btn-new-workspace")?.addEventListener("click", openCreateWorkspaceModal);
+    document.getElementById("btn-topbar-new-team")?.addEventListener("click", openCreateWorkspaceModal);
     document.getElementById("btn-sidebar-new-team")?.addEventListener("click", openCreateWorkspaceModal);
     document.getElementById("btn-workspace-manage")?.addEventListener("click", openWorkspaceModal);
     document.getElementById("btn-sidebar-team")?.addEventListener("click", openWorkspaceModal);
@@ -2646,6 +2648,11 @@
 
       if (e.target.closest("#btn-modal-open-new-ws")) {
         modals.workspace.hide();
+        openCreateWorkspaceModal();
+        return;
+      }
+
+      if (e.target.closest("#empty-create-team")) {
         openCreateWorkspaceModal();
         return;
       }
