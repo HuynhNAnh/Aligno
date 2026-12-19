@@ -404,8 +404,13 @@ body { font-size: 16px; }
 .workspace-switcher-wrap {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin-bottom: 4px;
+}
+.workspace-switcher-wrap .icon-button {
+  width: 30px;
+  height: 34px;
+  flex-shrink: 0;
 }
 .workspace-select {
   font-size: 13px;

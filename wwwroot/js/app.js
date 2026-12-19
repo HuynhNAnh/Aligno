@@ -414,7 +414,7 @@
 
     const select = document.getElementById("workspace-select");
     if (state.workspaces.length === 0) {
-      select.innerHTML = `<option value="">Chưa có Workspace</option>`;
+      select.innerHTML = `<option value="">Chưa có Team</option><option value="__create_new__">+ Tạo Team mới...</option>`;
       state.activeWorkspaceId = null;
       state.projects = [];
       state.activeProjectId = null;
@@ -431,7 +431,7 @@
 
     select.innerHTML = state.workspaces
       .map(w => `<option value="${esc(w.id)}" ${w.id === state.activeWorkspaceId ? "selected" : ""}>${esc(w.name)}</option>`)
-      .join("");
+      .join("") + `<option value="__create_new__">+ Tạo Team mới...</option>`;
 
     document.getElementById("breadcrumb-workspace").textContent = currentWorkspace()?.name || "Aligno";
     await loadProjects(state.activeWorkspaceId);
@@ -2140,6 +2140,12 @@
     </div>`;
   }
 
+  function openCreateWorkspaceModal() {
+    document.getElementById("create-workspace-form")?.reset();
+    modals.createWorkspace.show();
+    setTimeout(() => document.getElementById("create-ws-name")?.focus(), 200);
+  }
+
   async function openWorkspaceModal() {
     const ws = currentWorkspace();
     let members = [];
@@ -2161,8 +2167,11 @@
 
     document.getElementById("workspace-modal-content").innerHTML = `
       <div class="modal-header border-bottom">
-        <div><span class="eyebrow">QUẢN LÝ TEAM &amp; WORKSPACE</span><h2 class="modal-title">${esc(ws?.name || "Chưa tham gia Team nào")}</h2></div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <div><span class="eyebrow">THÀNH VIÊN &amp; LỜI MỜI</span><h2 class="modal-title">${esc(ws?.name || "Chưa tham gia Team nào")}</h2></div>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="btn-modal-open-new-ws"><i class="bi bi-plus-lg me-1"></i>Tạo Team mới</button>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
       </div>
       <div class="modal-body">
         ${ws ? `<div class="detail-section">
@@ -2198,21 +2207,13 @@
           <div id="ws-invitations-container">${renderWorkspaceInvitationsList(invitations)}</div>
         </div>` : ""}
 
-        <div class="detail-section">
+        <div class="detail-section mb-0">
           <h6>Tham gia Team khác bằng mã lời mời</h6>
           <form id="modal-invite-check-form" class="d-flex gap-2">
             <input class="form-control form-control-sm" id="modal-invite-token" placeholder="Dán mã lời mời (Token)..." required>
             <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Kiểm tra</button>
           </form>
           <div id="modal-invite-preview" class="mt-2"></div>
-        </div>
-
-        <div class="detail-section mb-0">
-          <h6>Tạo Team / Workspace mới</h6>
-          <form id="ws-create-form" class="row g-2">
-            <div class="col-8"><input class="form-control form-control-sm" id="new-ws-name" placeholder="Tên Team / không gian làm việc mới..." required></div>
-            <div class="col-4"><button class="btn btn-sm btn-outline-primary w-100" type="submit">Tạo Team</button></div>
-          </form>
         </div>
       </div>`;
     modals.workspace.show();
@@ -2423,8 +2424,13 @@
       }
     });
 
-    // Workspace Switcher
+    // Workspace Switcher (+ Create New Team directly from switcher or buttons)
     document.getElementById("workspace-select").addEventListener("change", async e => {
+      if (e.target.value === "__create_new__") {
+        e.target.value = state.activeWorkspaceId || "";
+        openCreateWorkspaceModal();
+        return;
+      }
       state.activeWorkspaceId = e.target.value || null;
       document.getElementById("breadcrumb-workspace").textContent = currentWorkspace()?.name || "Aligno";
       await loadProjects(state.activeWorkspaceId);
@@ -2432,12 +2438,14 @@
       render();
     });
 
-    document.getElementById("btn-workspace-manage").addEventListener("click", openWorkspaceModal);
-    document.getElementById("btn-sidebar-team").addEventListener("click", openWorkspaceModal);
+    document.getElementById("btn-new-workspace")?.addEventListener("click", openCreateWorkspaceModal);
+    document.getElementById("btn-sidebar-new-team")?.addEventListener("click", openCreateWorkspaceModal);
+    document.getElementById("btn-workspace-manage")?.addEventListener("click", openWorkspaceModal);
+    document.getElementById("btn-sidebar-team")?.addEventListener("click", openWorkspaceModal);
     document.getElementById("btn-new-project").addEventListener("click", () => {
       if (!state.activeWorkspaceId) {
-        showToast("Hãy tạo hoặc tham gia một Team / Workspace trước khi tạo dự án.", true);
-        openWorkspaceModal();
+        showToast("Hãy tạo một Team trước khi tạo dự án.", true);
+        openCreateWorkspaceModal();
         return;
       }
       document.getElementById("project-form").reset();
@@ -2633,6 +2641,12 @@
           handleError(err);
           resendInlineBtn.disabled = false;
         }
+        return;
+      }
+
+      if (e.target.closest("#btn-modal-open-new-ws")) {
+        modals.workspace.hide();
+        openCreateWorkspaceModal();
         return;
       }
 
@@ -3497,17 +3511,28 @@
             if (box) box.innerHTML = renderWorkspaceInvitationsList(listRes.data || []);
           } catch {}
         } catch (err) { handleError(err); }
-      } else if (e.target.id === "ws-create-form") {
+      } else if (e.target.id === "create-workspace-form") {
         e.preventDefault();
+        const submitBtn = e.target.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
         try {
-          const res = await api.post("/workspaces", { name: document.getElementById("new-ws-name").value.trim() });
-          modals.workspace.hide();
-          showToast(`Đã tạo Team "${res.data.name}".`);
+          const res = await api.post("/workspaces", {
+            name: document.getElementById("create-ws-name").value.trim(),
+            description: document.getElementById("create-ws-desc").value.trim() || null
+          });
+          modals.createWorkspace.hide();
+          showToast(`Đã tạo Team "${res.data.name}" thành công!`);
           state.activeWorkspaceId = res.data.id;
+          state.activeProjectId = null;
+          state.activeView = "overview";
           await loadWorkspaces();
           await loadCurrentViewData();
           render();
-        } catch (err) { handleError(err); }
+        } catch (err) {
+          handleError(err);
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
       }
     });
 
@@ -3595,6 +3620,7 @@
     createSprint: bootstrap.Modal.getOrCreateInstance(document.getElementById("sprint-modal")),
     completeSprint: bootstrap.Modal.getOrCreateInstance(document.getElementById("complete-sprint-modal")),
     account: bootstrap.Modal.getOrCreateInstance(document.getElementById("account-modal")),
+    createWorkspace: bootstrap.Modal.getOrCreateInstance(document.getElementById("create-workspace-modal")),
     workspace: bootstrap.Modal.getOrCreateInstance(document.getElementById("workspace-modal")),
     inviteDecision: bootstrap.Modal.getOrCreateInstance(document.getElementById("invite-decision-modal"))
   };
