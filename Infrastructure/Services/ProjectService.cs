@@ -141,6 +141,27 @@ public class ProjectService
             JoinedAt = now
         });
 
+        // For Workspace-visible projects, auto-enroll all existing active workspace members so they appear in Project Members & Assignee lists
+        if (req.Visibility == ProjectVisibility.Workspace)
+        {
+            var wsMembers = await _db.WorkspaceMembers.AsNoTracking()
+                .Where(wm => wm.WorkspaceId == workspaceId && wm.IsActive && wm.UserId != userId)
+                .ToListAsync(ct);
+
+            foreach (var wm in wsMembers)
+            {
+                _db.ProjectMembers.Add(new ProjectMember
+                {
+                    Project = project,
+                    UserId = wm.UserId,
+                    Role = wm.Role is WorkspaceRole.Owner or WorkspaceRole.Admin
+                        ? ProjectRole.ProjectManager
+                        : ProjectRole.TeamMember,
+                    JoinedAt = now
+                });
+            }
+        }
+
         // 4 Standard Kanban Columns (BR-09: In Review & Done are protected system columns)
         _db.BoardColumns.AddRange(
             new BoardColumn { Project = project, Name = "To Do", ColumnCategory = ColumnCategory.ToDo, IsSystemColumn = false, ColorHex = "#64748B", SortOrder = 1, CreatedAt = now },
@@ -208,6 +229,35 @@ public class ProjectService
         access.Project.DefaultSprintDays = Math.Clamp(req.DefaultSprintDays, 1, 90);
         access.Project.StartDate = req.StartDate;
         access.Project.EndDate = req.EndDate;
+
+        // If project is Workspace-visible, ensure all active workspace members are recorded in ProjectMembers
+        if (req.Visibility == ProjectVisibility.Workspace)
+        {
+            var existingMemberIds = await _db.ProjectMembers.AsNoTracking()
+                .Where(pm => pm.ProjectId == projectId)
+                .Select(pm => pm.UserId)
+                .ToListAsync(ct);
+            var existingSet = existingMemberIds.ToHashSet();
+
+            var missingWsMembers = await _db.WorkspaceMembers.AsNoTracking()
+                .Where(wm => wm.WorkspaceId == access.Project.WorkspaceId && wm.IsActive)
+                .ToListAsync(ct);
+
+            var now = DateTime.UtcNow;
+            foreach (var wm in missingWsMembers)
+            {
+                if (existingSet.Contains(wm.UserId)) continue;
+                _db.ProjectMembers.Add(new ProjectMember
+                {
+                    ProjectId = projectId,
+                    UserId = wm.UserId,
+                    Role = wm.Role is WorkspaceRole.Owner or WorkspaceRole.Admin
+                        ? ProjectRole.ProjectManager
+                        : ProjectRole.TeamMember,
+                    JoinedAt = now
+                });
+            }
+        }
 
         await _db.SaveChangesAsync(ct);
         return await GetProjectDetailAsync(userId, projectId, ct);

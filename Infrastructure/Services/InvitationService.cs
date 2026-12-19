@@ -58,6 +58,65 @@ public class InvitationService
         var now = DateTime.UtcNow;
 
         var inviter = await _db.Users.AsNoTracking().FirstAsync(u => u.Id == actorId, ct);
+        var existingUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct);
+
+        // If the invited user is ALREADY an active member of this Workspace and a target Project was selected,
+        // enroll them into the project immediately so they appear right away without needing a second invite link.
+        var alreadyInWorkspace = existingUser is not null && await _db.WorkspaceMembers.AsNoTracking()
+            .AnyAsync(wm => wm.WorkspaceId == workspaceId && wm.UserId == existingUser.Id && wm.IsActive, ct);
+
+        if (alreadyInWorkspace && project is not null && existingUser is not null)
+        {
+            var desiredRole = req.ProjectRole ?? ProjectRole.TeamMember;
+            var existingPrjMember = await _db.ProjectMembers
+                .FirstOrDefaultAsync(pm => pm.ProjectId == project.Id && pm.UserId == existingUser.Id, ct);
+            if (existingPrjMember is null)
+            {
+                _db.ProjectMembers.Add(new ProjectMember
+                {
+                    ProjectId = project.Id,
+                    UserId = existingUser.Id,
+                    Role = desiredRole,
+                    JoinedAt = now
+                });
+            }
+            else
+            {
+                existingPrjMember.Role = desiredRole;
+            }
+
+            var autoAccepted = new WorkspaceInvitation
+            {
+                WorkspaceId = workspaceId,
+                ProjectId = project.Id,
+                Email = email,
+                WorkspaceRole = req.WorkspaceRole,
+                ProjectRole = desiredRole,
+                TokenHash = _jwt.HashToken(rawToken),
+                Status = InvitationStatus.Accepted,
+                InvitedById = actorId,
+                ExpiresAt = now.AddDays(7),
+                RespondedAt = now,
+                CreatedAt = now
+            };
+            _db.WorkspaceInvitations.Add(autoAccepted);
+            await _db.SaveChangesAsync(ct);
+
+            return new InvitationDto(
+                autoAccepted.Id,
+                workspaceId,
+                access.Workspace.Name,
+                project.Id,
+                project.Name,
+                autoAccepted.Email,
+                autoAccepted.WorkspaceRole,
+                autoAccepted.ProjectRole,
+                autoAccepted.Status,
+                inviter.FullName,
+                autoAccepted.ExpiresAt,
+                autoAccepted.CreatedAt,
+                null);
+        }
 
         var invitation = new WorkspaceInvitation
         {
@@ -83,7 +142,6 @@ public class InvitationService
             $"<p>{System.Net.WebUtility.HtmlEncode(inviter.FullName)} đã mời bạn tham gia <b>{System.Net.WebUtility.HtmlEncode(access.Workspace.Name)}</b>.</p><p><a href='{baseUrl}/app/?invite={rawToken}'>Chấp nhận lời mời</a> (Token: <code>{rawToken}</code>)</p>",
             ct);
 
-        var existingUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct);
         if (existingUser is not null)
         {
             await _notifications.NotifyAsync(
@@ -241,6 +299,38 @@ public class InvitationService
                     ProjectId = invitation.ProjectId.Value,
                     UserId = userId,
                     Role = invitation.ProjectRole ?? ProjectRole.TeamMember,
+                    JoinedAt = now
+                });
+            }
+        }
+
+        // Also auto-enroll the new workspace member into all Workspace-visible active projects in this workspace
+        var workspaceVisibleProjectIds = await _db.Projects.AsNoTracking()
+            .Where(p => p.WorkspaceId == invitation.WorkspaceId && p.Visibility == ProjectVisibility.Workspace && p.Status == ProjectStatus.Active)
+            .Select(p => p.Id)
+            .ToListAsync(ct);
+
+        if (workspaceVisibleProjectIds.Count > 0)
+        {
+            var alreadyEnrolled = await _db.ProjectMembers.AsNoTracking()
+                .Where(pm => workspaceVisibleProjectIds.Contains(pm.ProjectId) && pm.UserId == userId)
+                .Select(pm => pm.ProjectId)
+                .ToListAsync(ct);
+            var enrolledSet = alreadyEnrolled.ToHashSet();
+            if (invitation.ProjectId.HasValue) enrolledSet.Add(invitation.ProjectId.Value);
+
+            var defaultRole = invitation.WorkspaceRole is WorkspaceRole.Owner or WorkspaceRole.Admin
+                ? ProjectRole.ProjectManager
+                : ProjectRole.TeamMember;
+
+            foreach (var pid in workspaceVisibleProjectIds)
+            {
+                if (enrolledSet.Contains(pid)) continue;
+                _db.ProjectMembers.Add(new ProjectMember
+                {
+                    ProjectId = pid,
+                    UserId = userId,
+                    Role = defaultRole,
                     JoinedAt = now
                 });
             }

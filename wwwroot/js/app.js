@@ -1493,12 +1493,14 @@
     ]);
     const pid = detailRes.data.projectId;
     if (pid) {
-      const [tasksRes, labelsRes] = await Promise.all([
+      const [tasksRes, labelsRes, membersRes] = await Promise.all([
         api.get(`/projects/${pid}/tasks?page=1&pageSize=100`).catch(() => ({ data: [] })),
-        api.get(`/projects/${pid}/labels`).catch(() => ({ data: [] }))
+        api.get(`/projects/${pid}/labels`).catch(() => ({ data: [] })),
+        api.get(`/projects/${pid}/members`).catch(() => ({ data: state.projectMembers }))
       ]);
       state.projectTasks = tasksRes.data || [];
       state.projectLabels = labelsRes.data || [];
+      state.projectMembers = membersRes.data || state.projectMembers;
     }
     state.openTaskDetail = {
       task: detailRes.data,
@@ -1768,21 +1770,26 @@
   }
 
   // --- Modals Setup ---
-  function prepareCreateTaskModal() {
+  async function prepareCreateTaskModal() {
     const prj = currentProject();
     if (!prj) return;
     document.getElementById("task-form").reset();
     document.getElementById("task-modal-eyebrow").textContent = `${prj.name.toUpperCase()} (${prj.projectKey})`;
 
+    // Always refresh project members & sprints so newly added/accepted teammates appear immediately
+    try {
+      const [membersRes, sprintsRes] = await Promise.all([
+        api.get(`/projects/${prj.id}/members`),
+        api.get(`/projects/${prj.id}/sprints`)
+      ]);
+      state.projectMembers = membersRes.data || [];
+      state.sprints = sprintsRes.data || [];
+    } catch {}
+
     // Only PM & TeamMember are eligible Assignees (BR-02)
     const eligible = state.projectMembers.filter(m => m.role !== "Viewer");
     document.getElementById("task-assignee").innerHTML = `<option value="">-- Chưa phân công --</option>` +
       eligible.map(m => `<option value="${esc(m.userId)}" ${m.userId === state.user?.id ? "selected" : ""}>${esc(m.fullName)} (${esc(roleLabels[m.role] || m.role)})</option>`).join("");
-
-    const activeOrPlanned = state.sprints.filter(s => s.status !== "Completed");
-    const activeSp = activeOrPlanned.find(s => s.status === "Active");
-    document.getElementById("task-sprint").innerHTML = `<option value="">Product Backlog</option>` +
-      activeOrPlanned.map(s => `<option value="${esc(s.id)}" ${state.activeView === "board" && activeSp && s.id === activeSp.id ? "selected" : ""}>${esc(s.name)} (${esc(s.status)})</option>`).join("");
 
     modals.createTask.show();
   }
@@ -2236,18 +2243,17 @@
       e.preventDefault();
       if (!state.activeProjectId) return;
       try {
-        const pts = document.getElementById("task-points").value;
-        const est = document.getElementById("task-estimate").value;
         const due = document.getElementById("task-due").value;
+        const activeSp = state.activeView === "board" ? state.sprints.find(s => s.status === "Active") : null;
         const res = await api.post(`/projects/${state.activeProjectId}/tasks`, {
           title: document.getElementById("task-title").value.trim(),
           description: document.getElementById("task-description").value.trim() || null,
           taskType: document.getElementById("task-type").value,
           priority: document.getElementById("task-priority").value,
           assigneeId: document.getElementById("task-assignee").value || null,
-          sprintId: document.getElementById("task-sprint").value || null,
-          storyPoints: pts ? Number(pts) : null,
-          estimateHours: est ? Number(est) : null,
+          sprintId: activeSp ? activeSp.id : null,
+          storyPoints: null,
+          estimateHours: null,
           dueDate: due ? new Date(`${due}T17:00:00Z`).toISOString() : null
         });
         modals.createTask.hide();
@@ -2475,7 +2481,7 @@
       }
 
       if (e.target.closest("[data-create-task]")) {
-        prepareCreateTaskModal();
+        await prepareCreateTaskModal();
         return;
       }
 
@@ -3067,12 +3073,23 @@
             projectRole: selectedPrjId ? (document.getElementById("invite-prj-role")?.value || "TeamMember") : null
           });
           const out = document.getElementById("invite-result");
-          const inviteUrl = res.data.debugInviteToken ? `${window.location.origin}/app/?invite=${encodeURIComponent(res.data.debugInviteToken)}` : null;
-          out.innerHTML = `Đã tạo lời mời cho <strong>${esc(res.data.email)}</strong>!` +
-            (res.data.debugInviteToken
-              ? `<div class="mt-2">Mã mời: <code>${esc(res.data.debugInviteToken)}</code></div>
-                 <div class="mt-1 d-flex align-items-center gap-2"><code class="text-truncate" style="max-width:340px">${esc(inviteUrl)}</code><button type="button" class="btn btn-sm btn-outline-success py-0" data-copy-text="${esc(inviteUrl)}">Copy link</button></div>`
-              : "");
+          if (res.data.status === "Accepted") {
+            out.innerHTML = `Đã thêm trực tiếp <strong>${esc(res.data.email)}</strong> vào dự án <strong>${esc(res.data.projectName || "")}</strong>!`;
+            if (state.activeProjectId) {
+              try {
+                state.projectMembers = (await api.get(`/projects/${state.activeProjectId}/members`)).data || [];
+                if (state.activeView === "settings") render();
+              } catch {}
+            }
+          } else {
+            const inviteUrl = res.data.debugInviteToken ? `${window.location.origin}/app/?invite=${encodeURIComponent(res.data.debugInviteToken)}` : null;
+            out.innerHTML = `Đã tạo lời mời cho <strong>${esc(res.data.email)}</strong>!` +
+              (res.data.debugInviteToken
+                ? `<div class="mt-2">Mã mời: <code>${esc(res.data.debugInviteToken)}</code></div>
+                   <div class="mt-1 d-flex align-items-center gap-2"><code class="text-truncate" style="max-width:340px">${esc(inviteUrl)}</code><button type="button" class="btn btn-sm btn-outline-success py-0" data-copy-text="${esc(inviteUrl)}">Copy link</button></div>
+                   <div class="text-muted mt-1" style="font-size:11px">Thành viên sẽ xuất hiện trong dự án ngay sau khi mở link mời và bấm Chấp nhận tham gia.</div>`
+                : "");
+          }
           out.classList.remove("d-none");
           e.target.reset();
           try {
