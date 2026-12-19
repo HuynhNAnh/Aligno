@@ -2041,23 +2041,31 @@
     document.getElementById("login-form").addEventListener("submit", async e => {
       e.preventDefault();
       const errEl = document.getElementById("login-error");
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      const email = document.getElementById("login-email").value.trim();
       errEl.classList.add("d-none");
+      if (submitBtn) submitBtn.disabled = true;
       try {
-        await loginWithCredentials(
-          document.getElementById("login-email").value.trim(),
-          document.getElementById("login-password").value
-        );
+        await loginWithCredentials(email, document.getElementById("login-password").value);
       } catch (err) {
-        errEl.textContent = err.message;
+        if (err.errorCode === "ERR_EMAIL_NOT_VERIFIED" && email) {
+          errEl.innerHTML = `${esc(err.message)}<div class="mt-2"><button type="button" class="btn btn-sm btn-success" id="btn-resend-verify-inline" data-email="${esc(email)}"><i class="bi bi-check2-circle me-1"></i>Kích hoạt Email ngay</button></div>`;
+        } else {
+          errEl.textContent = err.message;
+        }
         errEl.classList.remove("d-none");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 
-    // Register form (supports Dev inline email verification button when SMTP is not configured)
+    // Register form (supports inline email verification button when SMTP is not configured)
     document.getElementById("register-form").addEventListener("submit", async e => {
       e.preventDefault();
       const fb = document.getElementById("register-feedback");
+      const submitBtn = e.target.querySelector('button[type="submit"]');
       fb.classList.add("d-none");
+      if (submitBtn) submitBtn.disabled = true;
       try {
         const regEmail = document.getElementById("reg-email").value.trim();
         const res = await api.post("/auth/register", {
@@ -2078,6 +2086,8 @@
         fb.className = "alert alert-danger py-2 px-3 small";
         fb.textContent = err.message;
         fb.classList.remove("d-none");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 
@@ -2343,6 +2353,29 @@
             focusPassword: true
           });
         } catch (err) { handleError(err); }
+        return;
+      }
+
+      const resendInlineBtn = e.target.closest("#btn-resend-verify-inline");
+      if (resendInlineBtn) {
+        resendInlineBtn.disabled = true;
+        try {
+          const email = resendInlineBtn.dataset.email || "";
+          const res = await api.post("/auth/resend-verification", { email }, { auth: false });
+          if (res.data?.debugVerificationToken) {
+            await api.post("/auth/verify-email", { token: res.data.debugVerificationToken }, { auth: false });
+            setAuthView("login", {
+              email,
+              successMessage: "Đã xác thực Email thành công! Nhấn Đăng nhập lại ngay.",
+              focusPassword: true
+            });
+          } else {
+            showToast(res.data?.message || "Đã gửi lại email kích hoạt.");
+          }
+        } catch (err) {
+          handleError(err);
+          resendInlineBtn.disabled = false;
+        }
         return;
       }
 

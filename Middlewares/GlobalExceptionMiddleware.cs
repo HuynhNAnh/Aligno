@@ -80,6 +80,16 @@ public class GlobalExceptionMiddleware
             await WriteProblemAsync(context, 500, ErrorCodes.InternalError, "Database error",
                 "Không thể lưu thay đổi vào cơ sở dữ liệu.");
         }
+        catch (NpgsqlException ex)
+        {
+            _logger.LogError(ex, "PostgreSQL connection/query error");
+            await WriteProblemAsync(
+                context,
+                StatusCodes.Status503ServiceUnavailable,
+                ErrorCodes.InternalError,
+                "Database temporarily unavailable",
+                "Kết nối cơ sở dữ liệu tạm thời bị gián đoạn. Vui lòng thử lại sau vài giây.");
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled exception");
