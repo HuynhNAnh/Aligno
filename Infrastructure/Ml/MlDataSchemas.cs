@@ -94,3 +94,11 @@ public class TextVectorOutput
 {
     public float[] Features { get; set; } = [];
 }
+
+// ==================== Model #6: AI Assistant Intent Classifier ====================
+
+public class AssistantIntentInput
+{
+    public string QueryText { get; set; } = string.Empty;
+    public string IntentLabel { get; set; } = "HelpAndCapabilities";
+}

@@ -132,3 +132,40 @@ public record MlTrainingHistoryItemDto(
     double TaskTypeAcc,
     double PriorityAcc,
     DateTime TrainedAtUtc);
+
+// ==================== UC-52: In-Process ML.NET AI Assistant Chatbox ====================
+
+public record AssistantChatRequest(
+    string Message,
+    Guid? WorkspaceId = null,
+    Guid? ProjectId = null);
+
+public record AssistantCardDto(
+    string Title,
+    string Subtitle,
+    string? BadgeText = null,
+    string? BadgeTone = null,
+    string? ActionType = null,
+    Dictionary<string, string>? ActionPayload = null);
+
+public record AssistantActionDto(
+    string Label,
+    string ActionType,
+    Dictionary<string, string> Payload);
+
+public record AssistantChatResponseDto(
+    string Reply,
+    string DetectedIntent,
+    decimal Confidence,
+    string ModelVersion,
+    long LatencyMs,
+    List<AssistantCardDto> Cards,
+    List<AssistantActionDto> Actions,
+    List<string> FollowUpSuggestions);
+
+public record AssistantSuggestionsDto(
+    bool MlEnabled,
+    bool ModelsReady,
+    string RoleMode,
+    string WelcomeMessage,
+    List<string> QuickPrompts);

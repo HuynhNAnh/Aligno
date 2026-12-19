@@ -1,7 +1,7 @@
 import { api, currentProject, currentWorkspace, esc, handleError, initials, modals, roleLabels, state, timeZoneOptions } from "../core/state.js";
 
 // --- Modals Setup ---
-export async function prepareCreateTaskModal() {
+export async function prepareCreateTaskModal(prefill = null) {
   const prj = currentProject();
   if (!prj) return;
   document.getElementById("task-form").reset();
@@ -24,8 +24,21 @@ export async function prepareCreateTaskModal() {
 
   // Only PM & TeamMember are eligible Assignees (BR-02)
   const eligible = state.projectMembers.filter(m => m.role !== "Viewer");
+  const defaultAssignee = prefill?.assigneeId || state.user?.id || "";
   document.getElementById("task-assignee").innerHTML = `<option value="">-- Chưa phân công --</option>` +
-    eligible.map(m => `<option value="${esc(m.userId)}" ${m.userId === state.user?.id ? "selected" : ""}>${esc(m.fullName)} (${esc(roleLabels[m.role] || m.role)})</option>`).join("");
+    eligible.map(m => `<option value="${esc(m.userId)}" ${m.userId === defaultAssignee ? "selected" : ""}>${esc(m.fullName)} (${esc(roleLabels[m.role] || m.role)})</option>`).join("");
+
+  if (prefill) {
+    if (prefill.title) document.getElementById("task-title").value = prefill.title;
+    if (prefill.taskType) document.getElementById("task-type").value = prefill.taskType;
+    if (prefill.priority) document.getElementById("task-priority").value = prefill.priority;
+    if (prefill.estimateHours) document.getElementById("task-ml-estimate-hours").value = String(prefill.estimateHours);
+    if (prefill.storyPoints) document.getElementById("task-ml-story-points").value = String(prefill.storyPoints);
+    if (mlBox && (prefill.estimateHours || prefill.taskType)) {
+      mlBox.classList.remove("d-none");
+      mlBox.innerHTML = `<div class="small"><strong class="text-primary"><i class="bi bi-stars me-1"></i>Đã điền sẵn từ Trợ lý AI:</strong> ${esc(prefill.taskType || "Task")} · ${esc(prefill.priority || "Medium")}${prefill.estimateHours ? ` · ~${esc(prefill.estimateHours)} giờ` : ""}</div>`;
+    }
+  }
 
   modals.createTask.show();
 }

@@ -4,6 +4,7 @@ import { openWorkspaceModal } from "./modals/app-modals.js";
 import { renderInvitePreviewCard } from "./views/overview.js";
 import { wireDomEvents } from "./events/dom-events.js";
 import { wireRealtimeListeners } from "./features/realtime-handlers.js";
+import { initAssistant } from "./features/assistant.js";
 
 // --- Init ---
 document.getElementById("current-year").textContent = new Date().getFullYear();
@@ -26,6 +27,7 @@ Object.assign(modals, {
 
 wireRealtimeListeners();
 wireDomEvents();
+initAssistant();
 
 async function initApp() {
   const params = new URLSearchParams(window.location.search);

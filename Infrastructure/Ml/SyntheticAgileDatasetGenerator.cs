@@ -236,6 +236,404 @@ public static class SyntheticAgileDatasetGenerator
         return list;
     }
 
+    /// <summary>
+    /// Generates ~300 balanced bilingual (Vietnamese + English) training queries across 10 assistant intents
+    /// for Model #6 (AssistantIntentClassifier). Exists strictly in RAM during training.
+    /// </summary>
+    public static List<AssistantIntentInput> GenerateAssistantIntentSamples()
+    {
+        var rng = new Random(FixedSeed + 303);
+        var byIntent = new Dictionary<string, string[]>
+        {
+            ["MyTasksStatus"] =
+            [
+                "hôm nay tôi còn mấy việc chưa xong",
+                "liệt kê việc của tôi đang làm",
+                "tôi có công việc nào sắp trễ hạn không",
+                "việc của tôi hiện tại có gì cần ưu tiên",
+                "xem danh sách task được giao cho tôi",
+                "tôi còn bao nhiêu đầu việc đang mở",
+                "công việc cá nhân của tôi hôm nay",
+                "những việc tôi chưa hoàn thành trong team này",
+                "tôi có task nào bị quá hạn deadline không",
+                "kiểm tra việc tôi phải làm trong tuần này",
+                "việc được giao cho mình gồm những gì",
+                "mình còn mấy task chưa nộp duyệt",
+                "my tasks status today",
+                "what tasks are assigned to me",
+                "show my overdue tasks and open work",
+                "list my pending tasks in this workspace",
+                "tôi cần làm gì tiếp theo hôm nay",
+                "xem nhanh danh sách việc của tôi",
+                "có task nào của tôi bị trễ hạn không",
+                "mình đang phụ trách những công việc nào",
+                "tóm tắt công việc cá nhân đang mở của tôi",
+                "nhắc tôi các đầu việc cần làm gấp hôm nay",
+                "việc của tôi còn bao nhiêu phần chưa xong",
+                "cho tôi xem các task của tôi đang thực hiện",
+                "my open work items and deadlines",
+                "tôi có bao nhiêu task trong mục việc của tôi",
+                "kiểm tra deadline các việc được giao cho mình",
+                "các công việc đang gán cho tôi là gì",
+                "xem các đầu việc tôi phải hoàn tất sớm",
+                "danh sách task cá nhân chưa hoàn tất"
+            ],
+            ["ProjectRisks"] =
+            [
+                "công việc nào đang có nguy cơ trễ hạn cao nhất",
+                "phân tích rủi ro trễ hạn của dự án hiện tại",
+                "task nào dễ bị trễ deadline nhất trong dự án",
+                "dự án có cảnh báo rủi ro ml nào không",
+                "liệt kê các công việc rủi ro cao và nguyên nhân",
+                "những task nào dễ bị pm từ chối duyệt nhất",
+                "kiểm tra xác suất trễ hạn các đầu việc đang mở",
+                "mô hình ml dự báo việc nào có nguy cơ trễ",
+                "cảnh báo rủi ro dự án hôm nay",
+                "có công việc nào đang bị chặn và dễ trễ không",
+                "top công việc rủi ro trễ hạn cần xử lý gấp",
+                "đánh giá nguy cơ trễ tiến độ và bị từ chối",
+                "which tasks have the highest delay risk",
+                "analyze project delay and rejection risks",
+                "show high risk tasks predicted by ml",
+                "what tasks are likely to miss deadline",
+                "task nào nguy cơ cao nhất cần pm can thiệp",
+                "dự báo rủi ro bằng machine learning cho dự án",
+                "xem các công việc đang gặp rủi ro trễ hạn",
+                "tại sao các công việc này có nguy cơ trễ cao",
+                "báo cáo rủi ro công việc đang mở",
+                "những đầu việc nào có khả năng bị reject khi review",
+                "kiểm tra cảnh báo trễ hạn ml của dự án",
+                "liệt kê task rủi ro trung bình và cao",
+                "dự án đang có bao nhiêu việc rủi ro trễ hạn",
+                "risk analysis for open tasks in this project",
+                "cảnh báo công việc có nguy cơ quá hạn",
+                "những việc nào dễ trượt deadline tuần này",
+                "xem phân tích nguy cơ trễ hạn và lý do",
+                "task nào cần chú ý vì rủi ro cao"
+            ],
+            ["PendingReviews"] =
+            [
+                "có công việc nào đang chờ pm duyệt không",
+                "liệt kê danh sách task đang chờ duyệt",
+                "hàng chờ kiểm duyệt của pm hiện có bao nhiêu việc",
+                "những công việc nào đang ở cột in review",
+                "xem các task thành viên vừa nộp hoàn thành",
+                "có bao nhiêu việc đang chờ phê duyệt sang done",
+                "kiểm tra danh sách công việc cần pm review",
+                "những đầu việc nào cần kiểm tra nội dung để duyệt",
+                "task nào đang đợi duyệt từ project manager",
+                "show all tasks waiting for pm review",
+                "list in review tasks needing approval",
+                "what work items are pending approval right now",
+                "xem hàng chờ duyệt công việc của dự án",
+                "có task nào nộp duyệt rồi mà chưa được duyệt không",
+                "danh sách việc đang ở trạng thái chờ duyệt",
+                "công việc nào thành viên đã đánh dấu hoàn thành",
+                "pm cần duyệt những task nào hôm nay",
+                "kiểm tra các công việc chờ duyệt in review",
+                "còn mấy công việc đang đợi pm phê duyệt",
+                "pending review queue in current project",
+                "xem các đầu việc đã nộp chờ kiểm duyệt",
+                "liệt kê task ở cột chờ duyệt để tôi xem",
+                "những việc nào đang đợi xác nhận hoàn thành",
+                "cho xem danh sách task chờ pm kiểm tra",
+                "review queue tasks waiting for done approval",
+                "công việc nào đang chờ duyệt nội dung",
+                "kiểm tra số lượng task in review hiện tại",
+                "có bao nhiêu bài nộp chờ pm duyệt hôm nay",
+                "danh sách các task cần pm duyệt hoặc từ chối",
+                "xem nhanh các công việc đang chờ phê duyệt"
+            ],
+            ["ProjectOverview"] =
+            [
+                "tóm tắt tiến độ dự án hiện tại giúp tôi",
+                "dự án đã hoàn thành được bao nhiêu phần trăm rồi",
+                "tổng quan tình hình dự án hôm nay thế nào",
+                "báo cáo nhanh số lượng việc đã xong và còn lại",
+                "tình trạng tổng thể của dự án hiện tại",
+                "dự án có tổng cộng bao nhiêu công việc và đã done mấy việc",
+                "cho tôi xem tổng quan tiến độ và tỷ lệ từ chối duyệt",
+                "project overview and completion summary",
+                "how much progress has this project made",
+                "summarize current project status and metrics",
+                "báo cáo tiến độ hoàn thành dự án",
+                "tỷ lệ hoàn tất công việc của dự án hiện là bao nhiêu",
+                "xem nhanh kpi tổng quan dự án",
+                "dự án hiện còn bao nhiêu việc đang mở và quá hạn",
+                "tình hình thực hiện dự án có ổn không",
+                "thống kê số task todo in progress in review done",
+                "tóm tắt báo cáo dự án để gửi quản lý",
+                "give me a quick summary of the project",
+                "tiến độ chung của dự án đang ở mức nào",
+                "tổng hợp số liệu hoàn thành của dự án hiện tại",
+                "xem bức tranh tổng quan tiến độ dự án",
+                "dự án có bao nhiêu lượt duyệt và tỷ lệ bị từ chối",
+                "báo cáo ngắn gọn về trạng thái dự án",
+                "overall project progress percentage and stats",
+                "đánh giá nhanh tiến độ hiện tại của dự án",
+                "thống kê nhanh tình hình công việc toàn dự án",
+                "hiện dự án đang có bao nhiêu việc cần làm và đang làm",
+                "tổng quan số giờ ước lượng và giờ làm thực tế của dự án",
+                "cho biết tiến độ hiện tại của dự án này",
+                "summary of done open and overdue tasks"
+            ],
+            ["TeamWorkload"] =
+            [
+                "ai đang làm nhiều việc nhất trong dự án",
+                "thành viên nào đang bị quá tải công việc",
+                "phân bổ công việc theo từng thành viên thế nào",
+                "xem khối lượng việc của các thành viên trong team",
+                "ai đang rảnh và ít việc nhất hiện tại",
+                "kiểm tra tải công việc wip của cả nhóm",
+                "thống kê số việc được giao của mỗi thành viên",
+                "có ai trong team đang có nhiều việc quá hạn không",
+                "team workload distribution across members",
+                "who is overloaded with tasks right now",
+                "show member workload and task counts",
+                "ai trong dự án hoàn thành nhiều việc nhất",
+                "xem bảng phân bổ đầu việc cho từng người",
+                "kiểm tra xem khối lượng việc chia có đều không",
+                "thành viên nào đang gánh tải cao nhất",
+                "mỗi người trong dự án đang phụ trách bao nhiêu task",
+                "có bao nhiêu công việc chưa phân công cho ai",
+                "workload summary by project member",
+                "so sánh số việc đang làm của các thành viên",
+                "xem tải làm việc hiện tại của đội ngũ",
+                "ai đang giữ nhiều công việc đang mở nhất",
+                "báo cáo phân bổ nhân sự và tải công việc",
+                "thành viên nào đang còn ít task nhất",
+                "check team capacity and active task counts",
+                "ai đang bị dồn nhiều việc quá hạn",
+                "liệt kê tải công việc từng thành viên trong dự án",
+                "xem hiệu suất hoàn thành việc của từng người trong team",
+                "nhân sự nào đang quá tải cần san sẻ việc",
+                "tình hình chia việc trong nhóm hiện tại ra sao",
+                "member task breakdown done overdue and open"
+            ],
+            ["RecommendAssignee"] =
+            [
+                "ai phù hợp nhất để làm api thanh toán postgresql",
+                "gợi ý người phụ trách cho công việc sửa lỗi đăng nhập",
+                "nên giao việc thiết kế giao diện mobile cho ai",
+                "giao task tối ưu truy vấn cơ sở dữ liệu cho ai hợp nhất",
+                "đề xuất thành viên thích hợp để xử lý tính năng báo cáo excel",
+                "chọn giúp tôi người phụ trách tối ưu cho việc cấu hình docker",
+                "recommend best assignee for backend jwt security fix",
+                "who should i assign the kanban drag and drop bug to",
+                "suggest the right team member for signalr realtime feature",
+                "tìm người phù hợp nhất trong dự án để giao task viết unit test",
+                "nên phân công ai làm module phân quyền rbac",
+                "gợi ý nhân sự làm việc tích hợp cổng thanh toán online",
+                "ai có kỹ năng khớp nhất để làm task tối ưu hiệu năng api",
+                "giao công việc thiết kế trang dashboard cho thành viên nào",
+                "đề xuất người làm phù hợp nhất cho lỗi bảo mật token",
+                "nhờ ml gợi ý người phụ trách cho việc nâng cấp giao diện",
+                "ai hợp để nhận công việc xử lý thông báo realtime",
+                "best candidate to work on database migration task",
+                "who is the best fit to handle frontend responsive layout",
+                "phân công ai xử lý lỗi crash 500 trên production",
+                "tư vấn chọn người phụ trách cho công việc triển khai render",
+                "nên giao đầu việc viết tài liệu api swagger cho ai",
+                "gợi ý thành viên ít tải và đúng chuyên môn để làm api",
+                "ai là ứng viên số một cho task tìm kiếm công việc",
+                "recommend assignee for fixing notification bug",
+                "tìm thành viên phù hợp giao việc kiểm thử tự động e2e",
+                "nên để ai phụ trách tính năng xuất báo cáo pdf",
+                "chọn ứng viên tốt nhất để làm phần xác thực người dùng",
+                "gợi ý người làm cho task tối ưu hóa truy vấn sql",
+                "giao việc sửa lỗi giỏ hàng cho ai là hợp lý nhất"
+            ],
+            ["EstimateAndClassifyTask"] =
+            [
+                "ước lượng giúp tôi task khẩn cấp sửa lỗi crash 500 đăng nhập",
+                "phân loại và ước lượng giờ cho công việc thiết kế module báo cáo",
+                "task sửa lỗi thanh toán mất khoảng mấy giờ",
+                "đánh giá độ ưu tiên và loại công việc cho việc xây dựng trang quản trị",
+                "ước tính thời gian hoàn thành cho việc viết rest api quản lý người dùng",
+                "gợi ý loại và mức ưu tiên cho task hotfix lỗ hổng bảo mật jwt",
+                "estimate hours and priority for urgent production login crash bug",
+                "classify task type and effort for building analytics dashboard",
+                "predict story points and hours for database migration task",
+                "công việc tối ưu giao diện responsive điện thoại mất bao lâu",
+                "nhờ ml ước lượng giờ làm cho tính năng tích hợp signalr realtime",
+                "phân loại giúp tôi việc sửa lỗi chính tả trên nút bấm",
+                "task xây dựng tính năng xuất báo cáo excel nên để ưu tiên nào và mấy giờ",
+                "ước lượng story points cho việc cấu hình ci cd docker",
+                "dự đoán loại công việc và thời gian cho lỗi timeout truy vấn",
+                "tạo gợi ý ml cho công việc phát triển module quản lý dự án",
+                "việc thêm bộ lọc tìm kiếm nâng cao tốn khoảng bao nhiêu tiếng",
+                "how many hours will fixing a critical database crash take",
+                "suggest task type priority and estimate for user profile feature",
+                "ước lượng công việc viết kịch bản kiểm thử tự động e2e",
+                "phân tích mức độ ưu tiên cho lỗi mất dữ liệu khi lưu đồng thời",
+                "dự báo giờ hoàn thành cho tính năng thông báo đẩy toàn hệ thống",
+                "gợi ý phân loại task cập nhật màu sắc và biểu tượng giao diện",
+                "ước tính công sức cho việc xây dựng phân hệ quản trị người dùng",
+                "task sửa lỗi 403 sai phân quyền thuộc loại gì và mất mấy giờ",
+                "predict effort hours for implementing oauth login flow",
+                "định mức thời gian cho đầu việc tích hợp tải tệp đính kèm",
+                "ước lượng nhanh cho task xây dựng luồng duyệt công việc pm",
+                "phân loại và dự đoán giờ làm cho lỗi không nhận được thông báo",
+                "nhờ ước lượng thời gian thực hiện cho việc làm mới giao diện trang chủ"
+            ],
+            ["TaskLookup"] =
+            [
+                "kiểm tra chi tiết công việc tkgd-2",
+                "xem thông tin của task tkgd-1",
+                "trạng thái hiện tại của công việc alg-5 là gì",
+                "tkgd-3 đang do ai phụ trách và bao giờ hết hạn",
+                "tra cứu nhanh công việc mlp-4",
+                "xem rủi ro và tiến độ của task crm-12",
+                "check status and details of task tkgd-2",
+                "look up task alg-10",
+                "what is the risk score for task prj-7",
+                "tìm giúp tôi thông tin đầu việc tkgd-4",
+                "task dev-8 đang ở cột nào rồi",
+                "cho tôi xem chi tiết mã công việc api-15",
+                "kiểm tra hạn chót của công việc web-3",
+                "xem trạng thái duyệt của task tkgd-2",
+                "ai đang làm công việc app-9",
+                "công việc ui-6 đã hoàn thành chưa",
+                "tra cứu thông tin chi tiết mã task ux-11",
+                "show details of issue alg-2",
+                "inspect task tkgd-1 risk and assignee",
+                "thông tin về mã việc be-21",
+                "kiểm tra xem task fe-14 có bị trễ không",
+                "tkgd-2 có nguy cơ bị từ chối không",
+                "xem nhanh tiến độ mã công việc qa-4",
+                "công việc sys-7 hiện đang ở trạng thái gì",
+                "tìm kiếm nhanh task theo mã ops-2",
+                "detail summary for task core-9",
+                "xem mô tả và hạn chót của tkgd-5",
+                "mã việc ml-1 đang giao cho ai",
+                "check deadline and status for task tkgd-3",
+                "cho xem tình trạng công việc prj-1"
+            ],
+            ["AdminSystemSummary"] =
+            [
+                "thống kê toàn hệ thống hôm nay thế nào",
+                "xem trạng thái các mô hình machine learning hiện tại",
+                "hệ thống hiện có bao nhiêu tài khoản và workspace",
+                "có tài khoản người dùng nào đang bị khóa không",
+                "tổng quan quản trị hệ thống và độ chính xác mô hình ml",
+                "kiểm tra sức khỏe toàn nền tảng aligno",
+                "báo cáo nhanh cho system admin về users workspaces và projects",
+                "system admin dashboard summary and ml model status",
+                "how many users workspaces and suspended accounts exist",
+                "check status and accuracy of all ml models",
+                "xem số lượng kết nối realtime và dung lượng lưu trữ toàn hệ thống",
+                "có bao nhiêu tài khoản admin và người dùng mới 7 ngày qua",
+                "tình trạng huấn luyện mô hình ml.net đang ở chế độ nào",
+                "liệt kê tổng quan các workspace bị xóa mềm và dự án lưu trữ",
+                "kiểm tra chỉ số auc và mae của các mô hình ml hệ thống",
+                "admin overview report for entire platform",
+                "show mlops metrics and model readiness",
+                "hệ thống có bao nhiêu dự án và công việc trên toàn bộ các team",
+                "kiểm tra nhật ký quản trị và tình trạng bảo mật gần đây",
+                "thống kê số người dùng active và pending verification",
+                "báo cáo tổng hợp cấp quản trị viên hệ thống",
+                "xem dữ liệu dashboard của system admin",
+                "mô hình ml đã chuyển sang chế độ hybrid hay real data chưa",
+                "platform wide statistics for system administrator",
+                "tình trạng hoạt động của 6 mô hình ml.net",
+                "toàn hệ thống hiện có bao nhiêu team đang chạy",
+                "kiểm tra xem có user nào đang bị suspended không",
+                "tóm tắt tình hình vận hành toàn hệ thống cho admin",
+                "xem nhanh thông số mlops và độ chính xác dự báo",
+                "system health users count and ml training summary"
+            ],
+            ["HelpAndCapabilities"] =
+            [
+                "xin chào bạn",
+                "chào trợ lý ai",
+                "bạn có thể làm được những gì",
+                "hướng dẫn tôi cách sử dụng trợ lý aligno",
+                "bạn hỗ trợ các chức năng nào",
+                "giúp tôi với",
+                "hello aligno assistant",
+                "hi what can you help me with",
+                "help me understand your capabilities",
+                "tôi có thể hỏi bạn những câu hỏi gì",
+                "giới thiệu về trợ lý ai ml.net của aligno",
+                "bạn biết làm gì vậy",
+                "hướng dẫn dùng chatbox ai",
+                "chào buổi sáng trợ lý",
+                "cho tôi xem các câu lệnh gợi ý",
+                "list what you can do",
+                "how do i use this ai chatbox",
+                "bạn có thể giúp gì cho quản lý dự án",
+                "trợ lý này hỗ trợ những tính năng nào",
+                "xin chào cho hỏi cách dùng",
+                "menu chức năng của trợ lý ai",
+                "bắt đầu như thế nào",
+                "bạn hoạt động dựa trên công nghệ gì",
+                "tôi nên hỏi gì bây giờ",
+                "gợi ý các câu hỏi mẫu cho tôi",
+                "hey assistant",
+                "chào bạn nhé",
+                "cần trợ giúp sử dụng hệ thống",
+                "what commands or questions do you support",
+                "giải thích cách hoạt động của trợ lý dự án"
+            ]
+        };
+
+        var list = new List<AssistantIntentInput>(900);
+        var politePrefixes = new[] { "", "cho tôi biết ", "hãy kiểm tra ", "giúp tôi xem " };
+        var politeSuffixes = new[] { "", " giúp tôi", " ngay bây giờ", " hôm nay" };
+
+        foreach (var kv in byIntent)
+        {
+            var baseSamples = kv.Value;
+            // Original 30 diverse utterances
+            foreach (var sample in baseSamples)
+            {
+                list.Add(new AssistantIntentInput
+                {
+                    QueryText = sample.Trim().ToLowerInvariant(),
+                    IntentLabel = kv.Key
+                });
+            }
+            // Add 60 realistic conversational variations per intent (total = 90/intent = 900 rows)
+            for (var i = 0; i < 60; i++)
+            {
+                var core = baseSamples[i % baseSamples.Length].Trim().ToLowerInvariant();
+                var pref = politePrefixes[(i / 15) % politePrefixes.Length];
+                var suff = politeSuffixes[i % politeSuffixes.Length];
+                var isEnglish = core.StartsWith("my ") || core.StartsWith("what ") || core.StartsWith("show ") ||
+                                core.StartsWith("list ") || core.StartsWith("which ") || core.StartsWith("analyze ") ||
+                                core.StartsWith("risk ") || core.StartsWith("pending ") || core.StartsWith("review ") ||
+                                core.StartsWith("project ") || core.StartsWith("how ") || core.StartsWith("summarize ") ||
+                                core.StartsWith("give ") || core.StartsWith("overall ") || core.StartsWith("summary ") ||
+                                core.StartsWith("team ") || core.StartsWith("who ") || core.StartsWith("workload ") ||
+                                core.StartsWith("check ") || core.StartsWith("member ") || core.StartsWith("recommend ") ||
+                                core.StartsWith("suggest ") || core.StartsWith("best ") || core.StartsWith("estimate ") ||
+                                core.StartsWith("classify ") || core.StartsWith("predict ") || core.StartsWith("look ") ||
+                                core.StartsWith("inspect ") || core.StartsWith("detail ") || core.StartsWith("system ") ||
+                                core.StartsWith("admin ") || core.StartsWith("platform ") || core.StartsWith("hello ") ||
+                                core.StartsWith("hi ") || core.StartsWith("help ") || core.StartsWith("hey ");
+
+                var variant = isEnglish
+                    ? (i % 2 == 0 ? $"please {core}" : $"{core} right now")
+                    : $"{pref}{core}{suff}".Trim();
+
+                list.Add(new AssistantIntentInput
+                {
+                    QueryText = variant,
+                    IntentLabel = kv.Key
+                });
+            }
+        }
+
+        // Deterministic Fisher-Yates shuffle
+        for (var i = list.Count - 1; i > 0; i--)
+        {
+            var j = rng.Next(i + 1);
+            (list[i], list[j]) = (list[j], list[i]);
+        }
+
+        return list;
+    }
+
     private static float NextFloat(Random rng, float min, float max) =>
         min + (float)rng.NextDouble() * (max - min);
 

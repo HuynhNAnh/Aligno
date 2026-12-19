@@ -142,6 +142,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<MlModelRegistry>();
         services.AddScoped<MlFeatureExtractor>();
         services.AddScoped<MlPredictionService>();
+        services.AddScoped<MlAssistantService>();
 
         // 8. Background Workers
         services.AddHostedService<DeadlineReminderWorker>();

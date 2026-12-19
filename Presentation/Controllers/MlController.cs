@@ -7,18 +7,23 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aligno.Presentation.Controllers;
 
-/// <summary>Nhóm 11: Machine Learning &amp; Phân tích Dự báo Thông minh (UC-48, UC-49, UC-50)</summary>
+/// <summary>Nhóm 11: Machine Learning, Phân tích Dự báo &amp; Trợ lý AI Nội bộ (UC-48..UC-50, UC-52)</summary>
 [ApiController]
 [Authorize]
 [Route("api/v1")]
 public class MlController : ControllerBase
 {
     private readonly MlPredictionService _mlService;
+    private readonly MlAssistantService _assistantService;
     private readonly ICurrentUserService _currentUser;
 
-    public MlController(MlPredictionService mlService, ICurrentUserService currentUser)
+    public MlController(
+        MlPredictionService mlService,
+        MlAssistantService assistantService,
+        ICurrentUserService currentUser)
     {
         _mlService = mlService;
+        _assistantService = assistantService;
         _currentUser = currentUser;
     }
 
@@ -62,5 +67,25 @@ public class MlController : ControllerBase
     {
         var result = await _mlService.RecommendAssigneesAsync(_currentUser.RequiredUserId, projectId, req, ct);
         return Ok(ApiResponse<AssigneeRecommendationResponseDto>.Ok(result));
+    }
+
+    /// <summary>[UC-52] Lấy lời chào và danh sách câu hỏi gợi ý nhanh cho Chatbox Trợ lý AI nội bộ (theo vai trò User / Admin)</summary>
+    [HttpGet("ml/assistant/suggestions")]
+    public async Task<ActionResult<ApiResponse<AssistantSuggestionsDto>>> GetAssistantSuggestions(
+        [FromQuery] Guid? projectId = null,
+        CancellationToken ct = default)
+    {
+        var result = await _assistantService.GetSuggestionsAsync(_currentUser.RequiredUserId, projectId, ct);
+        return Ok(ApiResponse<AssistantSuggestionsDto>.Ok(result));
+    }
+
+    /// <summary>[UC-52] Trò chuyện với Trợ lý AI nội bộ ML.NET (phân loại ý định, truy vấn dữ liệu thật &amp; trả kèm nút hành động 1 chạm)</summary>
+    [HttpPost("ml/assistant/chat")]
+    public async Task<ActionResult<ApiResponse<AssistantChatResponseDto>>> ChatWithAssistant(
+        [FromBody] AssistantChatRequest req,
+        CancellationToken ct = default)
+    {
+        var result = await _assistantService.ChatAsync(_currentUser.RequiredUserId, req, ct);
+        return Ok(ApiResponse<AssistantChatResponseDto>.Ok(result));
     }
 }

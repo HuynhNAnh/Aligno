@@ -113,6 +113,7 @@ public class MlModelRegistry
         public required ModelPool<TaskTextInput, MulticlassPredictionOutput> TaskTypePool { get; init; }
         public required ModelPool<TaskTextInput, MulticlassPredictionOutput> PriorityPool { get; init; }
         public required ModelPool<TaskTextInput, RegressionPredictionOutput> EffortPool { get; init; }
+        public required ModelPool<AssistantIntentInput, MulticlassPredictionOutput> IntentPool { get; init; }
     }
 
     private readonly SemaphoreSlim _trainLock = new(1, 1);
@@ -170,7 +171,8 @@ public class MlModelRegistry
                 MakePlaceholder("rejection_risk", "Dự báo rủi ro bị PM từ chối", "FastTreeBinary", "BinaryClassification"),
                 MakePlaceholder("task_type", "Phân loại loại công việc", "TF-IDF N-gram + LbfgsMaximumEntropy", "MulticlassClassification"),
                 MakePlaceholder("priority", "Phân loại mức độ ưu tiên", "TF-IDF N-gram + LbfgsMaximumEntropy", "MulticlassClassification"),
-                MakePlaceholder("effort_hours", "Ước lượng giờ hoàn thành", "TF-IDF + SdcaRegression", "Regression")
+                MakePlaceholder("effort_hours", "Ước lượng giờ hoàn thành", "TF-IDF + SdcaRegression", "Regression"),
+                MakePlaceholder("assistant_intent", "Phân loại ý định Trợ lý AI", "TF-IDF N-gram + LbfgsMaximumEntropy", "MulticlassClassification")
             };
             return new MlSystemStatusDto(
                 _enabled, IsTrainingInProgress, _autoRetrainIntervalHours,
@@ -202,7 +204,7 @@ public class MlModelRegistry
                 var includeSynthetic = dataMode != "RealDataOnly";
                 var realWeight = dataMode == "HybridBlended" ? (float)_realWeightMultiplier : 1f;
 
-                var metricsList = new List<MlModelMetricsDto>(5);
+                var metricsList = new List<MlModelMetricsDto>(6);
 
                 // 1A. Delay Risk Model (FastTree Binary + Feature Contributions)
                 var (delayModel, delayMetric) = TrainDelayRiskModel(
@@ -235,8 +237,12 @@ public class MlModelRegistry
                     ml, textRows, realTextCount, synTextCount, version, dataMode, now);
                 metricsList.Add(effortMetric);
 
+                // 3. Model #6: AI Assistant Intent Classifier (10 bilingual intents)
+                var (intentModel, intentMetric) = TrainAssistantIntentModel(ml, version, now);
+                metricsList.Add(intentMetric);
+
                 // Save .zip model artifacts (best-effort)
-                TryPersistModels(ml, delayModel, rejectionModel, taskTypeModel, priorityModel, effortModel, metricsList, version);
+                TryPersistModels(ml, delayModel, rejectionModel, taskTypeModel, priorityModel, effortModel, intentModel, metricsList, version);
 
                 // Atomic hot-swap
                 var newBundle = new CompiledModelBundle
@@ -251,7 +257,8 @@ public class MlModelRegistry
                     RejectionPool = new ModelPool<RejectionRiskInput, BinaryRiskOutput>(ml, rejectionModel),
                     TaskTypePool = new ModelPool<TaskTextInput, MulticlassPredictionOutput>(ml, taskTypeModel),
                     PriorityPool = new ModelPool<TaskTextInput, MulticlassPredictionOutput>(ml, priorityModel),
-                    EffortPool = new ModelPool<TaskTextInput, RegressionPredictionOutput>(ml, effortModel)
+                    EffortPool = new ModelPool<TaskTextInput, RegressionPredictionOutput>(ml, effortModel),
+                    IntentPool = new ModelPool<AssistantIntentInput, MulticlassPredictionOutput>(ml, intentModel)
                 };
 
                 _bundle = newBundle;
@@ -261,7 +268,7 @@ public class MlModelRegistry
                 GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
 
                 _logger.LogInformation(
-                    "ML.NET trained 5 models ({Version}, mode={Mode}, realTasks={Real}) in {Ms}ms",
+                    "ML.NET trained 6 models ({Version}, mode={Mode}, realTasks={Real}) in {Ms}ms",
                     version, dataMode, realData.RealCompletedTasksCount, totalSw.ElapsedMilliseconds);
 
                 return new TrainingRunSummary(version, dataMode, realData.RealCompletedTasksCount, totalSw.ElapsedMilliseconds, metricsList);
@@ -302,6 +309,14 @@ public class MlModelRegistry
     {
         var b = _bundle ?? throw new InvalidOperationException("Mô hình ML.NET đang khởi tạo, vui lòng thử lại sau vài giây.");
         return b.EffortPool.Predict(input);
+    }
+
+    public (string Intent, float Confidence) PredictAssistantIntent(string queryText)
+    {
+        var b = _bundle ?? throw new InvalidOperationException("Mô hình ML.NET đang khởi tạo, vui lòng thử lại sau vài giây.");
+        var pred = b.IntentPool.Predict(new AssistantIntentInput { QueryText = queryText.Trim().ToLowerInvariant() });
+        var conf = pred.Score.Length > 0 ? Math.Clamp(pred.Score.Max(), 0f, 1f) : 0f;
+        return (string.IsNullOrWhiteSpace(pred.PredictedLabel) ? "HelpAndCapabilities" : pred.PredictedLabel, conf);
     }
 
     /// <summary>
@@ -683,6 +698,65 @@ public class MlModelRegistry
         return (finalModel, dto, mae);
     }
 
+    private (ITransformer Model, MlModelMetricsDto Metrics) TrainAssistantIntentModel(
+        MLContext ml,
+        string version,
+        DateTime now)
+    {
+        var sw = Stopwatch.StartNew();
+        var samples = SyntheticAgileDatasetGenerator.GenerateAssistantIntentSamples();
+        var fullDv = ml.Data.LoadFromEnumerable(samples);
+        var split = ml.Data.TrainTestSplit(fullDv, testFraction: 0.2, seed: 42);
+
+        var textOptions = new TextFeaturizingEstimator.Options
+        {
+            KeepDiacritics = true,
+            CaseMode = TextNormalizingEstimator.CaseMode.Lower,
+            WordFeatureExtractor = new WordBagEstimator.Options { NgramLength = 2, UseAllLengths = true, MaximumNgramsCount = [1200, 1200] },
+            CharFeatureExtractor = new WordBagEstimator.Options { NgramLength = 3, UseAllLengths = false, MaximumNgramsCount = [1000] }
+        };
+
+        var pipeline = ml.Transforms.Conversion.MapValueToKey("Label", nameof(AssistantIntentInput.IntentLabel))
+            .Append(ml.Transforms.Text.FeaturizeText("Features", textOptions, nameof(AssistantIntentInput.QueryText)))
+            .Append(ml.MulticlassClassification.Trainers.LbfgsMaximumEntropy(
+                labelColumnName: "Label",
+                featureColumnName: "Features",
+                l1Regularization: 0.05f,
+                l2Regularization: 0.1f))
+            .Append(ml.Transforms.Conversion.MapKeyToValue("PredictedLabel"));
+
+        var evalModel = pipeline.Fit(split.TrainSet);
+        var evalPred = evalModel.Transform(split.TestSet);
+        var evalMetrics = ml.MulticlassClassification.Evaluate(evalPred, labelColumnName: "Label");
+
+        var finalModel = pipeline.Fit(fullDv);
+        sw.Stop();
+
+        var metricDict = new Dictionary<string, double>
+        {
+            ["macroAccuracy"] = SafeRound(evalMetrics.MacroAccuracy),
+            ["microAccuracy"] = SafeRound(evalMetrics.MicroAccuracy),
+            ["logLoss"] = SafeRound(evalMetrics.LogLoss)
+        };
+
+        var dto = new MlModelMetricsDto(
+            "assistant_intent",
+            "Phân loại ý định Trợ lý AI",
+            "TF-IDF N-gram + LbfgsMaximumEntropy",
+            "MulticlassClassification",
+            true,
+            version,
+            "ColdStartSynthetic",
+            0,
+            samples.Count,
+            samples.Count,
+            metricDict,
+            now,
+            sw.ElapsedMilliseconds);
+
+        return (finalModel, dto);
+    }
+
     private string DetermineDataMode(int realCompletedTasks)
     {
         if (realCompletedTasks >= _minRealPure) return "RealDataOnly";
@@ -697,6 +771,7 @@ public class MlModelRegistry
         ITransformer taskTypeModel,
         ITransformer priorityModel,
         ITransformer effortModel,
+        ITransformer intentModel,
         List<MlModelMetricsDto> metrics,
         string version)
     {
@@ -708,6 +783,7 @@ public class MlModelRegistry
             ml.Model.Save(taskTypeModel, null, Path.Combine(_modelDir, "task_type.zip"));
             ml.Model.Save(priorityModel, null, Path.Combine(_modelDir, "priority.zip"));
             ml.Model.Save(effortModel, null, Path.Combine(_modelDir, "effort_hours.zip"));
+            ml.Model.Save(intentModel, null, Path.Combine(_modelDir, "assistant_intent.zip"));
 
             var metaJson = JsonSerializer.Serialize(new { version, savedAtUtc = DateTime.UtcNow, metrics });
             File.WriteAllText(Path.Combine(_modelDir, "registry_meta.json"), metaJson);

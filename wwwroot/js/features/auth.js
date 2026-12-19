@@ -1,6 +1,7 @@
 import { api, initials, rt, state } from "../core/state.js";
 import { loadActiveTimer, loadCurrentViewData, loadMyTasksCount, loadNotifications, loadWorkspaces, stopTimerTick } from "./workspace.js";
 import { loadAdminData } from "../admin/admin-portal.js";
+import { refreshAssistantWelcome, resetAssistantChat } from "./assistant.js";
 import { render } from "../core/router.js";
 
 // --- Auth Screen & Session ---
@@ -209,6 +210,7 @@ export async function logout() {
   document.getElementById("notif-dot").classList.add("d-none");
   document.getElementById("notif-unread-badge").textContent = "0";
   document.getElementById("notif-list").innerHTML = "";
+  resetAssistantChat();
   showAuthScreen();
 }
 
@@ -230,6 +232,7 @@ export async function bootstrapSession() {
       document.getElementById("current-role-badge").textContent = "System Admin";
       await loadAdminData();
       render();
+      refreshAssistantWelcome();
       return;
     }
 
@@ -237,6 +240,7 @@ export async function bootstrapSession() {
     await Promise.all([loadActiveTimer(), loadNotifications(), loadMyTasksCount()]);
     await loadCurrentViewData();
     render();
+    refreshAssistantWelcome();
   } catch (err) {
     if (err?.status === 401 || err?.status === 403) {
       api.clearSession();

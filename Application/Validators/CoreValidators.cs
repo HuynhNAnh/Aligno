@@ -215,3 +215,14 @@ public class MlConfigUpdateRequestValidator : AbstractValidator<MlConfigUpdateRe
             .WithMessage("Chu kỳ tự động huấn luyện lại phải từ 1 đến 168 giờ.");
     }
 }
+
+public class AssistantChatRequestValidator : AbstractValidator<AssistantChatRequest>
+{
+    public AssistantChatRequestValidator()
+    {
+        RuleFor(x => x.Message)
+            .NotEmpty().WithMessage("Vui lòng nhập câu hỏi.")
+            .MinimumLength(2).WithMessage("Câu hỏi cần tối thiểu 2 ký tự.")
+            .MaximumLength(500).WithMessage("Câu hỏi tối đa 500 ký tự.");
+    }
+}

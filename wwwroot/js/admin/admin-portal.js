@@ -632,7 +632,7 @@ export function renderAdmin() {
     workspaces: ["QUẢN TRỊ WORKSPACES · UC-43", "Quản lý Workspaces", "Giám sát toàn bộ Teams trên hệ thống, xem thành viên/dự án, chuyển Owner khẩn cấp, xóa mềm và khôi phục."],
     projects: ["QUẢN TRỊ DỰ ÁN · UC-44", "Quản lý Dự án", "Giám sát mọi dự án trên nền tảng, Lưu trữ chỉ đọc (BR-14), Xóa mềm (BR-13) và Khôi phục."],
     announcements: ["THÔNG BÁO TOÀN HỆ THỐNG · UC-46", "Thông báo Hệ thống", "Soạn và phát thông báo bảo trì / thông báo chung Realtime tới toàn bộ người dùng hoặc nhóm mục tiêu."],
-    ml: ["MACHINE LEARNING & MLOPS · UC-51", "Quản trị Mô hình ML (ML.NET)", "Giám sát độ chính xác 5 mô hình dự báo (AUC, F1, MAE, R²), huấn luyện lại tự động/thủ công và kiểm thử suy luận trực tiếp."],
+    ml: ["MACHINE LEARNING & MLOPS · UC-51 · UC-52", "Quản trị Mô hình ML (ML.NET)", "Giám sát độ chính xác 6 mô hình dự báo & NLP (AUC, F1, MAE, R²), huấn luyện lại tự động/thủ công và kiểm thử suy luận trực tiếp."],
     audits: ["BẢO MẬT & KIỂM TOÁN · UC-42 · UC-47", "Nhật ký Hệ thống", "Tra cứu và xuất Excel/CSV toàn bộ sự kiện bảo mật và hành động quản trị cấp hệ thống."]
   };
   const [eyebrow, title, subtitle] = headingByTab[tab] || headingByTab.overview;
