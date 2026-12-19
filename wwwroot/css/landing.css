@@ -150,6 +150,33 @@
 .pricing-copy > small { display: block; margin-top: 9px; color: #999cad; font-size: 8px; }
 .pricing-art { position: relative; display: grid; min-height: 245px; place-items: center; }
 .pricing-orbit { position: absolute; width: 220px; height: 220px; border: 1px solid #d5d2ff; border-radius: 50%; box-shadow: 0 0 0 28px #e6e4ff66, 0 0 0 57px #e6e4ff44; }
+
+/* Landing page refresh: warmer brand color with teal secondary accents. */
+.landing-header { border-bottom: 1px solid #f0ebe5; }
+.landing-brand .brand-mark, .hero-copy h1 span, .section-intro h2 span,
+.workflow-copy h2 span, .pricing-copy h2 span { color: var(--primary); }
+.landing-brand .brand-mark { background: var(--primary); color: #fff; }
+.hero-section {
+  background: radial-gradient(ellipse at 76% 32%, #fff0e9 0, #fffaf5 23%, transparent 52%),
+    linear-gradient(180deg, #fff 0%, #fffaf6 77%, #f7f5f1 100%);
+}
+.hero-kicker { border-color: #f1ded6; box-shadow: 0 5px 18px rgba(78,54,37,.06); }
+.kicker-spark, .play-icon, .feature-icon.purple-feature, .focus-icon { background: #fff0e9; color: var(--primary); }
+.hero-bottom, .trust-section { border-color: #eee8e1; }
+.watch-link:hover, .feature-card-copy > a, .text-arrow { color: var(--primary); }
+.workspace-preview { border-color: #e8e1da; box-shadow: 0 28px 70px rgba(78,54,37,.12), 0 5px 15px rgba(78,54,37,.04); }
+.preview-side-icon.selected, .preview-stat-icon.lavender { background: #fff0e9; color: var(--primary); }
+.preview-stat-icon.mint, .note-icon-green, .mint-feature { background: #e8f5f0; color: var(--accent); }
+.preview-add { background: var(--primary); }
+.feature-card, .focus-card { border-color: #eee8e1; box-shadow: 0 16px 42px rgba(78,54,37,.05); }
+.features-section { background: #fcfaf7; }
+.feature-board { border-color: #eee8e1; background: #f5f1eb; }
+.feature-column { background: #eeeae4; }
+.feature-column-soft { background: #f8f5f0; }
+.workflow-blob { background: radial-gradient(circle at 45% 45%, #fff0e9 0, #fff8f1 50%, #fff 73%); }
+.workflow-section { background: #fffdfb; }
+.pricing-panel { background: linear-gradient(112deg, #fff1e9 0%, #ffede2 57%, #e9f4f1 100%); }
+.pricing-orbit { border-color: #f0b8aa; box-shadow: 0 0 0 28px rgba(242,190,176,.32), 0 0 0 57px rgba(242,190,176,.18); }
 .pricing-note { position: absolute; z-index: 1; display: flex; align-items: center; gap: 9px; padding: 12px 15px; border: 1px solid #e9e7fb; border-radius: 10px; background: #fff; box-shadow: 0 14px 35px #534dc51a; }
 .pricing-note > i { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 8px; background: #eaf8f2; color: #2cab86; }
 .pricing-note > span { display: grid; gap: 3px; }.pricing-note b { color: #51556b; font-size: 9px; }.pricing-note small { color: #999cad; font-size: 7px; }.note-plan { top: 41px; left: 0; }.note-move { right: 0; bottom: 40px; }
