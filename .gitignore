@@ -481,5 +481,6 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 
-# Aligno uploaded files
+# Aligno uploaded files & ML.NET runtime model artifacts
 App_Data/uploads/
+App_Data/ml-models/

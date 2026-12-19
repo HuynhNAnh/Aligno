@@ -7,6 +7,7 @@ using Aligno.Application.Validators;
 using Aligno.Infrastructure.BackgroundJobs;
 using Aligno.Infrastructure.Email;
 using Aligno.Infrastructure.Export;
+using Aligno.Infrastructure.Ml;
 using Aligno.Infrastructure.Persistence;
 using Aligno.Infrastructure.Realtime;
 using Aligno.Infrastructure.Security;
@@ -146,11 +147,17 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<AdminService>();
 
+// Machine Learning (ML.NET in-process engine)
+builder.Services.AddSingleton<MlModelRegistry>();
+builder.Services.AddScoped<MlFeatureExtractor>();
+builder.Services.AddScoped<MlPredictionService>();
+
 // 8. Background Workers
 builder.Services.AddHostedService<DeadlineReminderWorker>();
 builder.Services.AddHostedService<SprintDailySnapshotWorker>();
 builder.Services.AddHostedService<AbandonedTimerGuardWorker>();
 builder.Services.AddHostedService<TokenCleanupWorker>();
+builder.Services.AddHostedService<MlModelTrainingWorker>();
 
 // 9. Swagger / OpenAPI
 builder.Services.AddEndpointsApiExplorer();

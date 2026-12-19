@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="/css/site.css?v=20261219i" rel="stylesheet">
+  <link href="/css/site.css?v=20261219j" rel="stylesheet">
 </head>
 <body>
   <!-- Auth Overlay (Login / Register / Forgot Password — Real Account Flow) -->
@@ -142,6 +142,7 @@
         <button class="nav-link" data-admin-tab="workspaces"><i class="bi bi-buildings"></i><span>Quản lý Workspaces</span><span class="nav-count" id="admin-nav-ws-count">0</span></button>
         <button class="nav-link" data-admin-tab="projects"><i class="bi bi-folder2-open"></i><span>Quản lý Dự án</span><span class="nav-count" id="admin-nav-prj-count">0</span></button>
         <button class="nav-link" data-admin-tab="announcements"><i class="bi bi-megaphone-fill"></i><span>Thông báo hệ thống</span></button>
+        <button class="nav-link" data-admin-tab="ml"><i class="bi bi-cpu-fill"></i><span>Mô hình ML</span></button>
         <button class="nav-link" data-admin-tab="audits"><i class="bi bi-journal-text"></i><span>Nhật ký hệ thống</span></button>
       </nav>
 
@@ -262,13 +263,21 @@
         </div>
         <div class="modal-body">
           <div class="mb-3">
-            <label class="form-label" for="task-title">Tên công việc</label>
+            <div class="d-flex align-items-center justify-content-between mb-1">
+              <label class="form-label mb-0" for="task-title">Tên công việc</label>
+              <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="btn-ml-suggest-task" title="Phân tích tiêu đề &amp; mô tả bằng ML.NET để gợi ý Loại, Ưu tiên, Giờ ước lượng và Người phụ trách">
+                <i class="bi bi-stars me-1"></i>Gợi ý ML
+              </button>
+            </div>
             <input class="form-control" id="task-title" maxlength="255" placeholder="Bạn cần hoàn thành việc gì?" required>
           </div>
           <div class="mb-3">
             <label class="form-label" for="task-description">Mô tả chi tiết</label>
             <textarea class="form-control" id="task-description" rows="2" placeholder="Yêu cầu nghiệp vụ, tiêu chí nghiệm thu..."></textarea>
           </div>
+          <div id="task-ml-suggest-box" class="ml-suggest-box d-none mb-3"></div>
+          <input type="hidden" id="task-ml-estimate-hours" value="">
+          <input type="hidden" id="task-ml-story-points" value="">
           <div class="row g-2 mb-2">
             <div class="col-6">
               <label class="form-label" for="task-type">Loại</label>
@@ -596,6 +605,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
   <script src="/js/api.js?v=20261219b"></script>
   <script src="/js/realtime.js?v=20261219b"></script>
-  <script src="/js/app.js?v=20261219i"></script>
+  <script src="/js/app.js?v=20261219j"></script>
 </body>
 </html>

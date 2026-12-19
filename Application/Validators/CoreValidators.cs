@@ -1,5 +1,6 @@
 using Aligno.Application.DTOs.Admin;
 using Aligno.Application.DTOs.Auth;
+using Aligno.Application.DTOs.Ml;
 using Aligno.Application.DTOs.Projects;
 using Aligno.Application.DTOs.Sprints;
 using Aligno.Application.DTOs.Tasks;
@@ -180,5 +181,37 @@ public class AdminSendAnnouncementRequestValidator : AbstractValidator<AdminSend
         RuleFor(x => x.TargetWorkspaceId).NotNull()
             .When(x => string.Equals(x.Audience, "SpecificWorkspace", StringComparison.OrdinalIgnoreCase))
             .WithMessage("Vui lòng chọn Workspace mục tiêu khi gửi phạm vi SpecificWorkspace.");
+    }
+}
+
+public class TaskSuggestionRequestValidator : AbstractValidator<TaskSuggestionRequest>
+{
+    public TaskSuggestionRequestValidator()
+    {
+        RuleFor(x => x.Title).NotEmpty().MinimumLength(3).MaximumLength(250);
+        RuleFor(x => x.Description).MaximumLength(4000);
+        RuleFor(x => x.SubtaskCount).InclusiveBetween(0, 50);
+    }
+}
+
+public class AssigneeRecommendationRequestValidator : AbstractValidator<AssigneeRecommendationRequest>
+{
+    public AssigneeRecommendationRequestValidator()
+    {
+        RuleFor(x => x.Title).NotEmpty().MinimumLength(3).MaximumLength(250);
+        RuleFor(x => x.Description).MaximumLength(4000);
+        RuleFor(x => x.EstimateHours).InclusiveBetween(0.25m, 500m).When(x => x.EstimateHours.HasValue);
+        RuleFor(x => x.TopN).InclusiveBetween(1, 20);
+    }
+}
+
+public class MlConfigUpdateRequestValidator : AbstractValidator<MlConfigUpdateRequest>
+{
+    public MlConfigUpdateRequestValidator()
+    {
+        RuleFor(x => x.AutoRetrainIntervalHours)
+            .InclusiveBetween(1, 168)
+            .When(x => x.AutoRetrainIntervalHours.HasValue)
+            .WithMessage("Chu kỳ tự động huấn luyện lại phải từ 1 đến 168 giờ.");
     }
 }

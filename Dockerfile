@@ -12,8 +12,11 @@ RUN dotnet publish "Aligno.csproj" -c Release -o /app/publish /p:UseAppHost=fals
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 
-# Create writable upload directory for local task attachments before switching to non-root user
-RUN mkdir -p /app/App_Data/uploads && chown -R $APP_UID:$APP_UID /app/App_Data
+# Install libgomp1 (required by ML.NET FastTree on Linux) and prepare writable App_Data directories
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/App_Data/uploads /app/App_Data/ml-models \
+    && chown -R $APP_UID:$APP_UID /app/App_Data
 
 COPY --from=build /app/publish .
 
