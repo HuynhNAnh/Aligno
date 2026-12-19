@@ -1,5 +1,7 @@
+using System.Security.Cryptography;
 using Aligno.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Aligno.Infrastructure.Persistence;
 
@@ -47,6 +49,13 @@ public class AlignoDbContext : DbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<SystemAuditLog> SystemAuditLogs => Set<SystemAuditLog>();
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // Npgsql requires DateTimeKind.Utc for all PostgreSQL 'timestamp with time zone' columns & query parameters.
+        // Using a ValueConverter guarantees Unspecified/Local DateTimes are always converted to UTC on write & read.
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -62,8 +71,35 @@ public class AlignoDbContext : DbContext
             {
                 entry.Property("UpdatedAt").CurrentValue = now;
             }
+
+            // PostgreSQL optimistic concurrency token rotation for WorkTask.RowVersion (BR-08)
+            // Keeps OriginalValue intact (including client-provided RowVersion) while writing a new 8-byte token.
+            if (entry.Entity is WorkTask task)
+            {
+                if (entry.State == EntityState.Added)
+                {
+                    if (task.RowVersion is not { Length: > 0 })
+                        task.RowVersion = RandomNumberGenerator.GetBytes(8);
+                }
+                else if (entry.State == EntityState.Modified)
+                {
+                    entry.Property(nameof(WorkTask.RowVersion)).CurrentValue = RandomNumberGenerator.GetBytes(8);
+                }
+            }
         }
 
         return base.SaveChangesAsync(cancellationToken);
+    }
+
+    private sealed class UtcDateTimeConverter : ValueConverter<DateTime, DateTime>
+    {
+        public UtcDateTimeConverter()
+            : base(
+                v => v.Kind == DateTimeKind.Utc
+                    ? v
+                    : (v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : DateTime.SpecifyKind(v, DateTimeKind.Utc)),
+                v => DateTime.SpecifyKind(v, DateTimeKind.Utc))
+        {
+        }
     }
 }

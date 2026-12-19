@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aligno.Controllers;
 
+/// <summary>Nhóm 7: Cộng tác — Bình luận @mention, Tệp đính kèm &amp; Activity Logs (UC-31..UC-33, BR-11)</summary>
 [ApiController]
 [Authorize]
 [Route("api/v1")]
@@ -29,6 +30,7 @@ public class CollaborationController : ControllerBase
         return Ok(ApiResponse<List<TaskCommentDto>>.Ok(paged.Items, paged.Meta));
     }
 
+    /// <summary>[UC-31 | PRJ:Viewer+] Tạo bình luận mới (tự parse @mention và đẩy Realtime SignalR)</summary>
     [HttpPost("tasks/{taskId:guid}/comments")]
     public async Task<ActionResult<ApiResponse<TaskCommentDto>>> CreateComment(
         Guid taskId, [FromBody] CreateCommentRequest req, CancellationToken ct)
@@ -59,6 +61,7 @@ public class CollaborationController : ControllerBase
         return Ok(ApiResponse<List<TaskAttachmentDto>>.Ok(result));
     }
 
+    /// <summary>[UC-32 | PRJ:Member+] Tải lên tệp minh chứng (whitelist định dạng, tối đa 20MB — BR-11)</summary>
     [HttpPost("tasks/{taskId:guid}/attachments")]
     [RequestSizeLimit(25_000_000)]
     public async Task<ActionResult<ApiResponse<TaskAttachmentDto>>> UploadAttachment(

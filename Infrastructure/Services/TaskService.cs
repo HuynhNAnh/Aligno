@@ -10,6 +10,7 @@ using Aligno.Domain.Enums;
 using Aligno.Domain.Exceptions;
 using Aligno.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Aligno.Infrastructure.Services;
 
@@ -70,8 +71,8 @@ public class TaskService
             if (labelId.HasValue) query = query.Where(t => t.TaskLabels.Any(tl => tl.LabelId == labelId.Value));
             if (!string.IsNullOrWhiteSpace(search))
             {
-                var q = search.Trim();
-                query = query.Where(t => t.Title.Contains(q) || t.TaskCode.Contains(q));
+                var pattern = $"%{search.Trim()}%";
+                query = query.Where(t => EF.Functions.ILike(t.Title, pattern) || EF.Functions.ILike(t.TaskCode, pattern));
             }
 
             sprintTasks = await QueryTaskSummariesAsync(_db, query, ct);
@@ -126,8 +127,16 @@ public class TaskService
         if (priority.HasValue) query = query.Where(t => t.Priority == priority.Value);
         if (taskType.HasValue) query = query.Where(t => t.TaskType == taskType.Value);
         if (labelId.HasValue) query = query.Where(t => t.TaskLabels.Any(tl => tl.LabelId == labelId.Value));
-        if (dueFrom.HasValue) query = query.Where(t => t.DueDate >= dueFrom.Value);
-        if (dueTo.HasValue) query = query.Where(t => t.DueDate <= dueTo.Value);
+        if (dueFrom.HasValue)
+        {
+            var utcFrom = dueFrom.Value.Kind == DateTimeKind.Utc ? dueFrom.Value : DateTime.SpecifyKind(dueFrom.Value, DateTimeKind.Utc);
+            query = query.Where(t => t.DueDate >= utcFrom);
+        }
+        if (dueTo.HasValue)
+        {
+            var utcTo = dueTo.Value.Kind == DateTimeKind.Utc ? dueTo.Value : DateTime.SpecifyKind(dueTo.Value, DateTimeKind.Utc);
+            query = query.Where(t => t.DueDate <= utcTo);
+        }
         if (overdueOnly == true)
         {
             var now = DateTime.UtcNow;
@@ -135,8 +144,11 @@ public class TaskService
         }
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var q = search.Trim();
-            query = query.Where(t => t.Title.Contains(q) || t.TaskCode.Contains(q) || (t.Description != null && t.Description.Contains(q)));
+            var pattern = $"%{search.Trim()}%";
+            query = query.Where(t =>
+                EF.Functions.ILike(t.Title, pattern) ||
+                EF.Functions.ILike(t.TaskCode, pattern) ||
+                (t.Description != null && EF.Functions.ILike(t.Description, pattern)));
         }
 
         var total = await query.CountAsync(ct);
@@ -191,11 +203,19 @@ public class TaskService
 
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-        // Atomic TaskSequence increment to guarantee unique TaskCode under concurrency
-        var seqList = await _db.Database
-            .SqlQuery<int>($"UPDATE Projects SET TaskSequence = TaskSequence + 1 OUTPUT INSERTED.TaskSequence WHERE Id = {projectId}")
-            .ToListAsync(ct);
-        var nextSeq = seqList.First();
+        // Atomic TaskSequence increment to guarantee unique TaskCode under concurrency (PostgreSQL RETURNING)
+        int nextSeq;
+        await using (var cmd = _db.Database.GetDbConnection().CreateCommand())
+        {
+            cmd.Transaction = tx.GetDbTransaction();
+            cmd.CommandText = """UPDATE "Projects" SET "TaskSequence" = "TaskSequence" + 1 WHERE "Id" = @projectId RETURNING "TaskSequence";""";
+            var param = cmd.CreateParameter();
+            param.ParameterName = "@projectId";
+            param.Value = projectId;
+            cmd.Parameters.Add(param);
+            var scalar = await cmd.ExecuteScalarAsync(ct);
+            nextSeq = Convert.ToInt32(scalar);
+        }
         var taskCode = $"{access.Project.ProjectKey}-{nextSeq}";
 
         var maxRank = await _db.Tasks

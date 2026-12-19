@@ -10,13 +10,13 @@ public class TaskCommentConfiguration : IEntityTypeConfiguration<TaskComment>
     {
         builder.ToTable("TaskComments");
         builder.HasKey(c => c.Id);
-        builder.Property(c => c.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(c => c.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(c => c.Content).IsRequired();
         builder.Property(c => c.IsSystemComment).HasDefaultValue(false);
         builder.Property(c => c.IsEdited).HasDefaultValue(false);
         builder.Property(c => c.IsDeleted).HasDefaultValue(false);
-        builder.Property(c => c.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
-        builder.Property(c => c.UpdatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(c => c.CreatedAt).HasDefaultValueSql("now()");
+        builder.Property(c => c.UpdatedAt).HasDefaultValueSql("now()");
 
         builder.HasQueryFilter(c => !c.IsDeleted);
 
@@ -63,15 +63,15 @@ public class TaskAttachmentConfiguration : IEntityTypeConfiguration<TaskAttachme
         // BR-11: Max 20MB (20,971,520 bytes)
         builder.ToTable("TaskAttachments", t =>
         {
-            t.HasCheckConstraint("CK_TaskAttachments_FileSizeBytes", "[FileSizeBytes] > 0 AND [FileSizeBytes] <= 20971520");
+            t.HasCheckConstraint("CK_TaskAttachments_FileSizeBytes", "\"FileSizeBytes\" > 0 AND \"FileSizeBytes\" <= 20971520");
         });
 
         builder.HasKey(a => a.Id);
-        builder.Property(a => a.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(a => a.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(a => a.FileName).HasMaxLength(255).IsRequired();
         builder.Property(a => a.StoredPath).HasMaxLength(500).IsRequired();
         builder.Property(a => a.ContentType).HasMaxLength(100).IsRequired();
-        builder.Property(a => a.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(a => a.CreatedAt).HasDefaultValueSql("now()");
 
         builder.HasOne(a => a.Task)
             .WithMany(t => t.Attachments)
@@ -91,18 +91,18 @@ public class ActivityLogConfiguration : IEntityTypeConfiguration<ActivityLog>
     {
         builder.ToTable("ActivityLogs");
         builder.HasKey(a => a.Id);
-        builder.Property(a => a.Id).UseIdentityColumn();
+        builder.Property(a => a.Id).UseIdentityByDefaultColumn();
         builder.Property(a => a.ActionType).HasMaxLength(60).IsRequired();
-        builder.Property(a => a.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(a => a.CreatedAt).HasDefaultValueSql("now()");
 
         builder.HasIndex(a => new { a.TaskId, a.CreatedAt })
             .IsDescending(false, true)
-            .HasFilter("[TaskId] IS NOT NULL")
+            .HasFilter("\"TaskId\" IS NOT NULL")
             .HasDatabaseName("IX_ActivityLogs_Task_CreatedAt");
 
         builder.HasIndex(a => new { a.ProjectId, a.CreatedAt })
             .IsDescending(false, true)
-            .HasFilter("[ProjectId] IS NOT NULL")
+            .HasFilter("\"ProjectId\" IS NOT NULL")
             .HasDatabaseName("IX_ActivityLogs_Project_CreatedAt");
 
         builder.HasOne(a => a.Workspace)
@@ -133,13 +133,13 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
     {
         builder.ToTable("Notifications");
         builder.HasKey(n => n.Id);
-        builder.Property(n => n.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(n => n.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(n => n.EventType).HasConversion<byte>();
         builder.Property(n => n.Title).HasMaxLength(200).IsRequired();
         builder.Property(n => n.Message).HasMaxLength(1000).IsRequired();
         builder.Property(n => n.ActionUrl).HasMaxLength(500);
         builder.Property(n => n.IsRead).HasDefaultValue(false);
-        builder.Property(n => n.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(n => n.CreatedAt).HasDefaultValueSql("now()");
 
         builder.HasIndex(n => new { n.RecipientId, n.IsRead, n.CreatedAt })
             .IsDescending(false, false, true)
@@ -173,13 +173,13 @@ public class SystemAuditLogConfiguration : IEntityTypeConfiguration<SystemAuditL
     {
         builder.ToTable("SystemAuditLogs");
         builder.HasKey(a => a.Id);
-        builder.Property(a => a.Id).UseIdentityColumn();
+        builder.Property(a => a.Id).UseIdentityByDefaultColumn();
         builder.Property(a => a.Action).HasMaxLength(100).IsRequired();
         builder.Property(a => a.TargetEntity).HasMaxLength(80);
         builder.Property(a => a.TargetEntityId).HasMaxLength(64);
         builder.Property(a => a.IpAddress).HasMaxLength(45);
         builder.Property(a => a.UserAgent).HasMaxLength(300);
-        builder.Property(a => a.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(a => a.CreatedAt).HasDefaultValueSql("now()");
 
         builder.HasIndex(a => a.CreatedAt).IsDescending().HasDatabaseName("IX_SystemAuditLogs_CreatedAt");
 

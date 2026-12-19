@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aligno.Controllers;
 
+/// <summary>Nhóm 4: Scrum — Product Backlog, Sprint Planning, Start Sprint &amp; Complete Sprint Carry-over (UC-16..UC-20, BR-05, BR-06)</summary>
 [ApiController]
 [Authorize]
 [Route("api/v1")]
@@ -77,6 +78,7 @@ public class SprintsController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { message = "Đã rút công việc khỏi Sprint về Backlog." }));
     }
 
+    /// <summary>[UC-19 | PRJ:PM+] Bắt đầu Sprint (tối đa 1 Active Sprint/Dự án, không rỗng — BR-05)</summary>
     [HttpPost("sprints/{sprintId:guid}/start")]
     public async Task<ActionResult<ApiResponse<SprintDto>>> StartSprint(Guid sprintId, CancellationToken ct)
     {
@@ -84,6 +86,7 @@ public class SprintsController : ControllerBase
         return Ok(ApiResponse<SprintDto>.Ok(result));
     }
 
+    /// <summary>[UC-20 | PRJ:PM+] Xem trước danh sách Task Done vs chưa Done trước khi đóng Sprint</summary>
     [HttpGet("sprints/{sprintId:guid}/completion-preview")]
     public async Task<ActionResult<ApiResponse<SprintCompletionPreviewDto>>> CompletionPreview(Guid sprintId, CancellationToken ct)
     {
@@ -91,6 +94,7 @@ public class SprintsController : ControllerBase
         return Ok(ApiResponse<SprintCompletionPreviewDto>.Ok(result));
     }
 
+    /// <summary>[UC-20 | PRJ:PM+] Hoàn tất Sprint, khóa Task Done/TimeLog &amp; chuyển tiếp Task tồn (Carry-over — BR-06)</summary>
     [HttpPost("sprints/{sprintId:guid}/complete")]
     public async Task<ActionResult<ApiResponse<CompleteSprintResultDto>>> CompleteSprint(
         Guid sprintId, [FromBody] CompleteSprintRequest? req, CancellationToken ct)

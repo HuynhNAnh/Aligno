@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aligno.Controllers;
 
+/// <summary>Nhóm 2: Xem trước, Chấp nhận &amp; Từ chối Lời mời (UC-10, BR-12)</summary>
 [ApiController]
 [Route("api/v1/invitations")]
 public class InvitationsController : ControllerBase
@@ -20,6 +21,7 @@ public class InvitationsController : ControllerBase
         _currentUser = currentUser;
     }
 
+    /// <summary>[UC-10 | Public] Xem thông tin lời mời trước khi chấp nhận</summary>
     [HttpGet("{token}")]
     [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<InvitationDto>>> Preview(string token, CancellationToken ct)
@@ -28,6 +30,7 @@ public class InvitationsController : ControllerBase
         return Ok(ApiResponse<InvitationDto>.Ok(result));
     }
 
+    /// <summary>[UC-10 | Auth] Chấp nhận lời mời gia nhập Workspace / Dự án</summary>
     [HttpPost("{token}/accept")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<InvitationDto>>> Accept(string token, CancellationToken ct)
@@ -36,6 +39,7 @@ public class InvitationsController : ControllerBase
         return Ok(ApiResponse<InvitationDto>.Ok(result));
     }
 
+    /// <summary>[UC-10 | Auth] Từ chối lời mời</summary>
     [HttpPost("{token}/decline")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<object>>> Decline(string token, CancellationToken ct)

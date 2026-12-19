@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aligno.Controllers;
 
+/// <summary>Nhóm 9: Việc của tôi, Tìm kiếm toàn cục &amp; Báo cáo Agile — Burn-down, Velocity, Workload, Export Excel/CSV (UC-38, UC-39)</summary>
 [ApiController]
 [Authorize]
 [Route("api/v1")]
@@ -22,6 +23,7 @@ public class ReportsController : ControllerBase
         _currentUser = currentUser;
     }
 
+    /// <summary>[UC-38] Tổng hợp toàn bộ "Việc của tôi" xuyên suốt mọi Workspace/Dự án</summary>
     [HttpGet("me/tasks")]
     public async Task<ActionResult<ApiResponse<List<MyTaskItemDto>>>> GetMyTasks(
         [FromQuery] WorkTaskStatus? status,
@@ -37,6 +39,7 @@ public class ReportsController : ControllerBase
         return Ok(ApiResponse<List<MyTaskItemDto>>.Ok(paged.Items, paged.Meta));
     }
 
+    /// <summary>[UC-38 | WS:Member+] Tìm kiếm toàn cục Dự án, Công việc và Bình luận trong Workspace</summary>
     [HttpGet("workspaces/{workspaceId:guid}/search")]
     public async Task<ActionResult<ApiResponse<WorkspaceSearchResultDto>>> SearchWorkspace(
         Guid workspaceId, [FromQuery] string? q, CancellationToken ct)
@@ -74,6 +77,7 @@ public class ReportsController : ControllerBase
         return Ok(ApiResponse<WorkloadReportDto>.Ok(result));
     }
 
+    /// <summary>[UC-39 | PRJ:PM+] Xuất báo cáo Dự án &amp; Timesheet định dạng Excel (.xlsx) hoặc CSV (.csv)</summary>
     [HttpGet("projects/{projectId:guid}/reports/export")]
     public async Task<IActionResult> ExportReport(
         Guid projectId, [FromQuery] string format = "xlsx", CancellationToken ct = default)

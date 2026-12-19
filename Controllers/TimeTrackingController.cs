@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aligno.Controllers;
 
+/// <summary>Nhóm 6: Ghi nhận Thời gian làm việc — Work Timer, Manual TimeLogs &amp; Timesheet (UC-28..UC-30, BR-06, BR-07)</summary>
 [ApiController]
 [Authorize]
 [Route("api/v1")]
@@ -28,6 +29,7 @@ public class TimeTrackingController : ControllerBase
         return Ok(ApiResponse<ActiveTimerDto?>.Ok(result));
     }
 
+    /// <summary>[UC-28 | PRJ:Member+] Bắt đầu Work Timer (tối đa 1 Timer/User, hỗ trợ forceSwitch=true — BR-07)</summary>
     [HttpPost("timers/start")]
     public async Task<ActionResult<ApiResponse<ActiveTimerDto>>> StartTimer([FromBody] StartTimerRequest req, CancellationToken ct)
     {
@@ -49,6 +51,7 @@ public class TimeTrackingController : ControllerBase
         return Ok(ApiResponse<ActiveTimerDto>.Ok(result));
     }
 
+    /// <summary>[UC-28 | Auth] Dừng Work Timer và tự động tạo bản ghi TimeLog (Source=WorkTimer)</summary>
     [HttpPost("timers/stop")]
     public async Task<ActionResult<ApiResponse<TimeLogDto>>> StopTimer([FromBody] StopTimerRequest? req, CancellationToken ct)
     {
@@ -93,6 +96,7 @@ public class TimeTrackingController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { message = "Đã xóa bản ghi thời gian." }));
     }
 
+    /// <summary>[UC-30 | PRJ:Viewer+] Báo cáo Timesheet &amp; so sánh Estimate vs Actual theo Dự án</summary>
     [HttpGet("projects/{projectId:guid}/timesheet")]
     public async Task<ActionResult<ApiResponse<ProjectTimesheetDto>>> GetProjectTimesheet(
         Guid projectId,

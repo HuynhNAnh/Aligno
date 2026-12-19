@@ -10,15 +10,126 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="/css/site.css" rel="stylesheet">
+  <link href="/css/site.css?v=20261219a" rel="stylesheet">
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Auth Overlay (Login / Register / Forgot Password — Real Account Flow) -->
+  <div id="auth-screen" class="auth-screen d-none">
+    <div class="auth-card">
+      <div class="auth-header">
+        <a class="brand mb-2 justify-content-center" href="/" aria-label="Trang chủ Aligno">
+          <span class="brand-mark"><i class="bi bi-intersect"></i></span>
+          <span>aligno<span class="brand-period">.</span></span>
+        </a>
+        <p class="auth-subtitle" id="auth-subtitle">Đăng nhập hoặc tạo tài khoản để bắt đầu cùng đội nhóm của bạn</p>
+      </div>
+
+      <div id="auth-invite-banner" class="alert alert-info py-2 px-3 small d-none mb-3"></div>
+      <div id="auth-verify-banner" class="alert alert-success py-2 px-3 small d-none mb-3"></div>
+
+      <div class="auth-tabs" id="auth-tabs">
+        <button type="button" class="auth-tab active" data-auth-tab="login">Đăng nhập</button>
+        <button type="button" class="auth-tab" data-auth-tab="register">Đăng ký</button>
+      </div>
+
+      <form id="login-form" class="auth-form">
+        <div class="mb-3">
+          <label class="form-label" for="login-email">Email</label>
+          <input class="form-control" id="login-email" type="email" autocomplete="email" placeholder="tenban@congty.vn" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="login-password">Mật khẩu</label>
+          <input class="form-control" id="login-password" type="password" autocomplete="current-password" placeholder="••••••••" required>
+        </div>
+        <div id="login-error" class="alert alert-danger py-2 px-3 small d-none"></div>
+        <button type="submit" class="btn btn-primary w-100 py-2">Đăng nhập <i class="bi bi-arrow-right ms-1"></i></button>
+        <div class="auth-forgot-wrap">
+          <button type="button" class="auth-forgot-link" id="btn-open-forgot">Quên mật khẩu?</button>
+        </div>
+      </form>
+
+      <form id="register-form" class="auth-form d-none">
+        <div class="mb-2">
+          <label class="form-label" for="reg-fullname">Họ và tên</label>
+          <input class="form-control" id="reg-fullname" maxlength="150" autocomplete="name" placeholder="Nguyễn Văn A" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label" for="reg-email">Email</label>
+          <input class="form-control" id="reg-email" type="email" autocomplete="email" placeholder="tenban@congty.vn" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label" for="reg-password">Mật khẩu (tối thiểu 6 ký tự)</label>
+          <input class="form-control" id="reg-password" type="password" minlength="6" autocomplete="new-password" placeholder="••••••••" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="reg-jobtitle">Chức danh (tùy chọn)</label>
+          <input class="form-control" id="reg-jobtitle" maxlength="100" placeholder="Project Manager / Developer / QA">
+        </div>
+        <div id="register-feedback" class="alert py-2 px-3 small d-none"></div>
+        <button type="submit" class="btn btn-primary w-100 py-2">Tạo tài khoản</button>
+      </form>
+
+      <div id="forgot-section" class="auth-recovery d-none">
+        <div class="auth-recovery-header">
+          <span class="auth-recovery-icon" aria-hidden="true"><i class="bi bi-key" id="forgot-step-icon"></i></span>
+          <h2 class="auth-recovery-title" id="forgot-step-title">Quên mật khẩu?</h2>
+          <p class="auth-recovery-desc" id="forgot-step-desc">Nhập email đã đăng ký, chúng tôi sẽ gửi mã đặt lại mật khẩu cho bạn.</p>
+        </div>
+
+        <form id="forgot-form" class="auth-form">
+          <div class="mb-3">
+            <label class="form-label" for="forgot-email">Email tài khoản</label>
+            <input class="form-control" id="forgot-email" type="email" autocomplete="email" placeholder="tenban@congty.vn" required>
+          </div>
+          <div id="forgot-feedback" class="alert py-2 px-3 small d-none"></div>
+          <button type="submit" class="btn btn-primary w-100 py-2" id="btn-send-reset">Gửi mã đặt lại mật khẩu</button>
+          <div class="auth-secondary-row">
+            <button type="button" class="auth-subtle-link" id="btn-have-reset-code">Đã có mã đặt lại? Nhập mã ngay</button>
+          </div>
+        </form>
+
+        <form id="reset-form" class="auth-form d-none">
+          <div id="reset-feedback" class="alert py-2 px-3 small d-none"></div>
+          <div class="mb-2">
+            <label class="form-label" for="reset-token">Mã đặt lại mật khẩu</label>
+            <input class="form-control" id="reset-token" autocomplete="one-time-code" placeholder="Dán mã nhận từ email..." required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label" for="reset-new-password">Mật khẩu mới</label>
+            <input class="form-control" id="reset-new-password" type="password" minlength="6" autocomplete="new-password" placeholder="Ít nhất 6 ký tự" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="reset-confirm-password">Xác nhận mật khẩu mới</label>
+            <input class="form-control" id="reset-confirm-password" type="password" minlength="6" autocomplete="new-password" placeholder="Nhập lại mật khẩu mới" required>
+          </div>
+          <button type="submit" class="btn btn-primary w-100 py-2" id="btn-do-reset-password">Đặt lại mật khẩu</button>
+          <div class="auth-secondary-row">
+            <button type="button" class="auth-subtle-link" id="btn-resend-reset-code">Chưa nhận được mã? Gửi lại</button>
+          </div>
+        </form>
+
+        <div class="auth-recovery-footer">
+          <button type="button" class="auth-back-link" id="btn-back-to-login">
+            <i class="bi bi-arrow-left"></i> Quay lại đăng nhập
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div class="app-shell d-none" id="app-shell">
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="/" aria-label="Trang chủ Aligno">
         <span class="brand-mark"><i class="bi bi-intersect"></i></span>
         <span>aligno<span class="brand-period">.</span></span>
       </a>
+
+      <div class="workspace-switcher-wrap">
+        <select id="workspace-select" class="form-select form-select-sm workspace-select" aria-label="Chọn Workspace"></select>
+        <button class="icon-button" id="btn-workspace-manage" title="Quản lý Workspace &amp; Thành viên"><i class="bi bi-people"></i></button>
+      </div>
+
       <div class="sidebar-label">KHÔNG GIAN LÀM VIỆC</div>
       <nav class="side-nav" aria-label="Điều hướng chính">
         <button class="nav-link active" data-view="overview"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></button>
@@ -26,66 +137,338 @@
         <button class="nav-link" data-view="board"><i class="bi bi-kanban"></i><span>Bảng công việc</span></button>
         <button class="nav-link" data-view="backlog"><i class="bi bi-list-task"></i><span>Công việc tồn</span></button>
         <button class="nav-link" data-view="reports"><i class="bi bi-bar-chart-line"></i><span>Báo cáo</span></button>
+        <button class="nav-link" data-view="settings"><i class="bi bi-gear"></i><span>Cài đặt dự án</span></button>
+        <button class="nav-link d-none" id="nav-admin" data-view="admin"><i class="bi bi-shield-lock"></i><span>Quản trị hệ thống</span></button>
       </nav>
-      <div class="sidebar-label projects-label">DỰ ÁN CỦA BẠN <button class="icon-button" aria-label="Thêm dự án"><i class="bi bi-plus-lg"></i></button></div>
-      <button class="project-link"><span class="project-dot dot-violet"></span>Ra mắt sản phẩm <span class="project-menu">•••</span></button>
-      <button class="project-link"><span class="project-dot dot-blue"></span>Làm mới website</button>
-      <button class="project-link"><span class="project-dot dot-orange"></span>Ứng dụng di động</button>
+
+      <div class="sidebar-label projects-label">
+        DỰ ÁN CỦA BẠN
+        <button class="icon-button" id="btn-new-project" aria-label="Thêm dự án" title="Tạo dự án mới"><i class="bi bi-plus-lg"></i></button>
+      </div>
+      <div id="sidebar-projects" class="sidebar-projects-list"></div>
+
       <div class="sidebar-bottom">
-        <div class="upgrade-card">
-          <div class="upgrade-icon"><i class="bi bi-stars"></i></div>
-          <strong>Dành chỗ cho ý tưởng lớn</strong>
-          <p>Kết nối cả nhóm với Aligno Pro.</p>
-          <button class="btn btn-sm upgrade-button">Khám phá gói dịch vụ <i class="bi bi-arrow-up-right"></i></button>
+        <div class="upgrade-card role-info-card">
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <span class="badge-role" id="current-role-badge">Thành viên</span>
+            <span class="realtime-dot" id="realtime-status" title="Trạng thái đồng bộ trực tuyến"><i class="bi bi-broadcast"></i> Live</span>
+          </div>
+          <p class="mb-2" id="role-hint-text">Tạo Team hoặc tham gia bằng mã lời mời để bắt đầu làm việc nhóm.</p>
+          <button type="button" class="btn btn-sm upgrade-button w-100" id="btn-sidebar-team">
+            <i class="bi bi-people me-1"></i>Team &amp; Lời mời
+          </button>
         </div>
-        <button class="profile-button">
-          <span class="avatar avatar-user">JD</span>
-          <span class="profile-copy"><strong>Jordan Davis</strong><small>Quản lý dự án</small></span>
-          <i class="bi bi-three-dots"></i>
-        </button>
+
+        <div class="profile-row">
+          <button class="profile-button" id="btn-open-account" title="Hồ sơ cá nhân &amp; Mật khẩu">
+            <span class="avatar avatar-user" id="sidebar-avatar">AL</span>
+            <span class="profile-copy">
+              <strong id="sidebar-user-name">Đang tải...</strong>
+              <small id="sidebar-user-title">—</small>
+            </span>
+          </button>
+          <button class="icon-button" id="btn-logout" title="Đăng xuất"><i class="bi bi-box-arrow-right"></i></button>
+        </div>
       </div>
     </aside>
+
     <main class="main-area">
       <header class="topbar">
         <button class="mobile-menu icon-button" id="mobile-menu" aria-label="Mở menu"><i class="bi bi-list"></i></button>
-        <div class="breadcrumbs"><span>Studio Northstar</span><i class="bi bi-chevron-right"></i><strong id="breadcrumb-current">Tổng quan</strong></div>
+        <div class="breadcrumbs">
+          <span id="breadcrumb-workspace">Aligno</span>
+          <i class="bi bi-chevron-right"></i>
+          <span id="breadcrumb-project">—</span>
+          <i class="bi bi-chevron-right"></i>
+          <strong id="breadcrumb-current">Tổng quan</strong>
+        </div>
         <div class="topbar-actions">
-          <label class="search-box"><i class="bi bi-search"></i><input id="global-search" type="search" placeholder="Tìm kiếm công việc..." aria-label="Tìm kiếm công việc"><kbd>⌘ K</kbd></label>
-          <button class="icon-button help-button" aria-label="Trợ giúp"><i class="bi bi-question-circle"></i></button>
-          <button class="icon-button notification-button" aria-label="Thông báo"><i class="bi bi-bell"></i><span></span></button>
-          <span class="avatar avatar-user top-avatar">JD</span>
+          <!-- Live Work Timer Pill -->
+          <div id="topbar-timer" class="timer-pill d-none">
+            <span class="timer-dot"></span>
+            <span class="timer-code" id="timer-task-code">ALG-0</span>
+            <strong class="timer-clock" id="timer-clock">00:00:00</strong>
+            <button type="button" class="timer-btn" id="btn-timer-toggle" title="Tạm dừng / Tiếp tục"><i class="bi bi-pause-fill"></i></button>
+            <button type="button" class="timer-btn timer-stop" id="btn-timer-stop" title="Dừng &amp; lưu TimeLog"><i class="bi bi-stop-fill"></i></button>
+          </div>
+
+          <label class="search-box">
+            <i class="bi bi-search"></i>
+            <input id="global-search" type="search" placeholder="Tìm kiếm công việc (Enter)..." aria-label="Tìm kiếm công việc">
+            <kbd>⌘ K</kbd>
+          </label>
+
+          <div class="notif-wrap">
+            <button class="icon-button notification-button" id="btn-notifications" aria-label="Thông báo">
+              <i class="bi bi-bell"></i>
+              <span id="notif-dot" class="d-none"></span>
+            </button>
+            <div id="notif-popover" class="notif-popover d-none">
+              <div class="notif-popover-head">
+                <strong>Thông báo <span class="badge bg-primary-subtle text-primary ms-1" id="notif-unread-badge">0</span></strong>
+                <button type="button" class="text-link" id="btn-notif-read-all">Đọc tất cả</button>
+              </div>
+              <div id="notif-list" class="notif-list"></div>
+            </div>
+          </div>
+
+          <button class="avatar avatar-user top-avatar border-0" id="topbar-avatar-btn" title="Hồ sơ cá nhân">AL</button>
         </div>
       </header>
+
       <div class="content-wrap">
         <section id="view-content" aria-live="polite"></section>
-        <footer class="app-footer"><span>Dành cho những nhóm luôn tiến về phía trước.</span><span>Aligno <span id="current-year"></span> <i class="bi bi-heart-fill"></i></span></footer>
+        <footer class="app-footer">
+          <span>Dành cho những nhóm luôn tiến về phía trước · ASP.NET Core 10 + SignalR Live.</span>
+          <span>Aligno <span id="current-year"></span> <i class="bi bi-heart-fill"></i></span>
+        </footer>
       </div>
     </main>
   </div>
   <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+  <!-- Create Task Modal -->
   <div class="modal fade" id="task-modal" tabindex="-1" aria-labelledby="task-modal-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <form class="modal-content task-form" id="task-form">
-        <div class="modal-header"><div><span class="eyebrow">RA MẮT SẢN PHẨM</span><h2 class="modal-title" id="task-modal-title">Tạo công việc</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
-        <div class="modal-body">
-          <label class="form-label" for="task-title">Tên công việc</label>
-          <input class="form-control form-control-lg" id="task-title" maxlength="100" placeholder="Bạn cần hoàn thành việc gì?" required>
-          <div class="row g-3 mt-1">
-            <div class="col-6"><label class="form-label" for="task-priority">Mức ưu tiên</label><select class="form-select" id="task-priority"><option value="Medium">Trung bình</option><option value="Low">Thấp</option><option value="High">Cao</option><option value="Urgent">Khẩn cấp</option></select></div>
-            <div class="col-6"><label class="form-label" for="task-assignee">Người phụ trách</label><select class="form-select" id="task-assignee"><option>Jordan Davis</option><option>Alex Morgan</option><option>Sam Rivera</option><option>Taylor Kim</option></select></div>
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow" id="task-modal-eyebrow">ALIGNO</span>
+            <h2 class="modal-title" id="task-modal-title">Tạo công việc mới</h2>
           </div>
-          <div class="form-hint"><i class="bi bi-info-circle"></i> Công việc mới bắt đầu ở trạng thái <strong>Cần làm</strong>. Thành viên gửi duyệt trước khi quản lý xác nhận hoàn tất.</div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
         </div>
-        <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button><button type="submit" class="btn btn-primary px-4">Tạo công việc <i class="bi bi-arrow-right ms-1"></i></button></div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label" for="task-title">Tên công việc</label>
+            <input class="form-control" id="task-title" maxlength="255" placeholder="Bạn cần hoàn thành việc gì?" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="task-description">Mô tả chi tiết</label>
+            <textarea class="form-control" id="task-description" rows="2" placeholder="Yêu cầu nghiệp vụ, tiêu chí nghiệm thu..."></textarea>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label" for="task-type">Loại</label>
+              <select class="form-select" id="task-type">
+                <option value="Task">Công việc (Task)</option>
+                <option value="Story">Câu chuyện (Story)</option>
+                <option value="Bug">Lỗi (Bug)</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="task-priority">Mức ưu tiên</label>
+              <select class="form-select" id="task-priority">
+                <option value="Medium">Trung bình</option>
+                <option value="Low">Thấp</option>
+                <option value="High">Cao</option>
+                <option value="Urgent">Khẩn cấp</option>
+              </select>
+            </div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label" for="task-assignee">Người phụ trách</label>
+              <select class="form-select" id="task-assignee"></select>
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="task-sprint">Đưa vào Sprint</label>
+              <select class="form-select" id="task-sprint"></select>
+            </div>
+          </div>
+          <div class="row g-2">
+            <div class="col-4">
+              <label class="form-label" for="task-points">Story Points</label>
+              <input class="form-control" id="task-points" type="number" min="0" step="0.5" placeholder="3">
+            </div>
+            <div class="col-4">
+              <label class="form-label" for="task-estimate">Giờ ước lượng</label>
+              <input class="form-control" id="task-estimate" type="number" min="0" step="0.5" placeholder="4">
+            </div>
+            <div class="col-4">
+              <label class="form-label" for="task-due">Hạn chót</label>
+              <input class="form-control" id="task-due" type="date">
+            </div>
+          </div>
+          <div class="form-hint"><i class="bi bi-shield-check"></i> Quy tắc <strong>BR-04</strong>: Thành viên nộp <strong>In Review</strong>; chỉ Quản lý dự án (PM) mới duyệt sang <strong>Done</strong>.</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary px-4">Tạo công việc <i class="bi bi-arrow-right ms-1"></i></button>
+        </div>
       </form>
     </div>
   </div>
-  <div class="toast-container position-fixed bottom-0 end-0 p-3">
-    <div class="toast align-items-center border-0" id="app-toast" role="status" aria-live="polite" aria-atomic="true">
-      <div class="d-flex"><div class="toast-body"><i class="bi bi-check-circle-fill me-2"></i><span id="toast-message"></span></div><button type="button" class="btn-close btn-close-white me-3 m-auto" data-bs-dismiss="toast" aria-label="Đóng"></button></div>
+
+  <!-- Full Task Detail Modal -->
+  <div class="modal fade" id="task-detail-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content" id="task-detail-content"></div>
     </div>
   </div>
+
+  <!-- Reject Review Modal (BR-04 Mandatory Reason) -->
+  <div class="modal fade" id="reject-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="reject-form">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow text-danger">KIỂM DUYỆT PM · BR-04</span>
+            <h2 class="modal-title">Từ chối &amp; yêu cầu chỉnh sửa</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="reject-task-id">
+          <input type="hidden" id="reject-task-rv">
+          <label class="form-label" for="reject-reason">Lý do từ chối (bắt buộc nhập)</label>
+          <textarea class="form-control" id="reject-reason" rows="3" placeholder="Nêu rõ điểm cần sửa để thành viên khắc phục..." required></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-danger px-4">Xác nhận từ chối</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create Project Modal -->
+  <div class="modal fade" id="project-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="project-form">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow">DỰ ÁN MỚI</span>
+            <h2 class="modal-title">Tạo dự án Scrumban</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label" for="prj-name">Tên dự án</label>
+            <input class="form-control" id="prj-name" maxlength="150" placeholder="VD: Hệ thống CRM Aligno" required>
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-5">
+              <label class="form-label" for="prj-key">Mã dự án (KEY)</label>
+              <input class="form-control text-uppercase" id="prj-key" minlength="2" maxlength="10" placeholder="CRM" required>
+            </div>
+            <div class="col-7">
+              <label class="form-label" for="prj-visibility">Quyền truy cập</label>
+              <select class="form-select" id="prj-visibility">
+                <option value="Workspace">Mọi thành viên Workspace</option>
+                <option value="Private">Riêng tư (chỉ thành viên dự án)</option>
+              </select>
+            </div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label" for="prj-desc">Mô tả</label>
+            <textarea class="form-control" id="prj-desc" rows="2" placeholder="Mục tiêu chính của dự án..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary px-4">Tạo dự án</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create Sprint Modal -->
+  <div class="modal fade" id="sprint-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="sprint-form">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow">SCRUM PLANNING</span>
+            <h2 class="modal-title">Tạo Sprint mới</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label" for="sprint-name">Tên Sprint</label>
+            <input class="form-control" id="sprint-name" maxlength="120" placeholder="VD: Sprint 4 - Tích hợp thanh toán" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="sprint-goal">Mục tiêu (Sprint Goal)</label>
+            <textarea class="form-control" id="sprint-goal" rows="2" placeholder="Mục tiêu cốt lõi cần đạt trong chu kỳ này..."></textarea>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label" for="sprint-start">Ngày bắt đầu</label>
+              <input class="form-control" id="sprint-start" type="date" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="sprint-end">Ngày kết thúc</label>
+              <input class="form-control" id="sprint-end" type="date" required>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary px-4">Tạo Sprint</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Complete Sprint Carry-over Modal (BR-06) -->
+  <div class="modal fade" id="complete-sprint-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="complete-sprint-form">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow">HOÀN TẤT SPRINT · BR-06</span>
+            <h2 class="modal-title" id="complete-sprint-title">Hoàn tất Sprint</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body" id="complete-sprint-body"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+          <button type="submit" class="btn btn-primary px-4">Xác nhận đóng Sprint</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Account Profile & Password Modal -->
+  <div class="modal fade" id="account-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow">TÀI KHOẢN CÁ NHÂN</span>
+            <h2 class="modal-title">Hồ sơ &amp; Bảo mật</h2>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body" id="account-modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Workspace Management Modal -->
+  <div class="modal fade" id="workspace-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content" id="workspace-modal-content"></div>
+    </div>
+  </div>
+
+  <div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div class="toast align-items-center border-0" id="app-toast" role="status" aria-live="polite" aria-atomic="true">
+      <div class="d-flex">
+        <div class="toast-body"><i class="bi bi-check-circle-fill me-2" id="toast-icon"></i><span id="toast-message"></span></div>
+        <button type="button" class="btn-close btn-close-white me-3 m-auto" data-bs-dismiss="toast" aria-label="Đóng"></button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="/js/app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+  <script src="/js/api.js?v=20261219a"></script>
+  <script src="/js/realtime.js?v=20261219a"></script>
+  <script src="/js/app.js?v=20261219a"></script>
 </body>
 </html>

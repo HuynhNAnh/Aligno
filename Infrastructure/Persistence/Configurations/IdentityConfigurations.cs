@@ -11,7 +11,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
     {
         builder.ToTable("Users");
         builder.HasKey(u => u.Id);
-        builder.Property(u => u.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(u => u.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(u => u.Email).HasMaxLength(255).IsRequired();
         builder.HasIndex(u => u.Email).IsUnique().HasDatabaseName("UX_Users_Email");
         builder.Property(u => u.PasswordHash).HasMaxLength(500).IsRequired();
@@ -21,8 +21,8 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.TimeZone).HasMaxLength(64).IsRequired().HasDefaultValue("Asia/Ho_Chi_Minh");
         builder.Property(u => u.SystemRole).HasConversion<byte>().HasDefaultValue(SystemRole.User);
         builder.Property(u => u.Status).HasConversion<byte>().HasDefaultValue(UserStatus.PendingVerification);
-        builder.Property(u => u.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
-        builder.Property(u => u.UpdatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(u => u.CreatedAt).HasDefaultValueSql("now()");
+        builder.Property(u => u.UpdatedAt).HasDefaultValueSql("now()");
     }
 }
 
@@ -32,11 +32,11 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
     {
         builder.ToTable("RefreshTokens");
         builder.HasKey(rt => rt.Id);
-        builder.Property(rt => rt.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(rt => rt.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(rt => rt.TokenHash).HasMaxLength(255).IsRequired();
         builder.HasIndex(rt => rt.TokenHash).IsUnique().HasDatabaseName("UX_RefreshTokens_TokenHash");
         builder.Property(rt => rt.DeviceInfo).HasMaxLength(255);
-        builder.Property(rt => rt.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(rt => rt.CreatedAt).HasDefaultValueSql("now()");
 
         builder.HasOne(rt => rt.User)
             .WithMany(u => u.RefreshTokens)
@@ -51,11 +51,11 @@ public class UserVerificationTokenConfiguration : IEntityTypeConfiguration<UserV
     {
         builder.ToTable("UserVerificationTokens");
         builder.HasKey(vt => vt.Id);
-        builder.Property(vt => vt.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(vt => vt.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(vt => vt.TokenHash).HasMaxLength(255).IsRequired();
         builder.HasIndex(vt => vt.TokenHash).IsUnique().HasDatabaseName("UX_UserVerificationTokens_TokenHash");
         builder.Property(vt => vt.TokenType).HasConversion<byte>();
-        builder.Property(vt => vt.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(vt => vt.CreatedAt).HasDefaultValueSql("now()");
 
         builder.HasOne(vt => vt.User)
             .WithMany(u => u.VerificationTokens)
@@ -70,7 +70,7 @@ public class NotificationPreferenceConfiguration : IEntityTypeConfiguration<Noti
     {
         builder.ToTable("NotificationPreferences");
         builder.HasKey(np => np.Id);
-        builder.Property(np => np.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(np => np.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(np => np.EventType).HasConversion<byte>();
         builder.Property(np => np.EnableInApp).HasDefaultValue(true);
         builder.Property(np => np.EnableEmail).HasDefaultValue(true);

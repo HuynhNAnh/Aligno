@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aligno.Controllers;
 
+/// <summary>Nhóm 5: Kanban Board, Công việc, Cổng Kiểm duyệt Bắt buộc PM, Subtasks &amp; Dependencies (UC-22..UC-27, BR-04, BR-08)</summary>
 [ApiController]
 [Authorize]
 [Route("api/v1")]
@@ -98,6 +99,7 @@ public class TasksController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { message = "Đã xóa mềm công việc." }));
     }
 
+    /// <summary>[UC-25 | PRJ:Member+] Kéo-thả chuyển cột Kanban với RowVersion (chặn Member kéo thẳng Done — BR-04, BR-08)</summary>
     [HttpPatch("tasks/{taskId:guid}/move")]
     public async Task<ActionResult<ApiResponse<MoveTaskResultDto>>> MoveTask(
         Guid taskId, [FromBody] MoveTaskRequest req, CancellationToken ct)
@@ -106,6 +108,7 @@ public class TasksController : ControllerBase
         return Ok(ApiResponse<MoveTaskResultDto>.Ok(result));
     }
 
+    /// <summary>[UC-25 | PRJ:Member+] Nộp công việc sang In Review chờ PM kiểm duyệt (BR-04)</summary>
     [HttpPost("tasks/{taskId:guid}/submit-review")]
     public async Task<ActionResult<ApiResponse<TaskDetailDto>>> SubmitReview(
         Guid taskId, [FromBody] SubmitReviewRequest? req, CancellationToken ct)
@@ -114,6 +117,7 @@ public class TasksController : ControllerBase
         return Ok(ApiResponse<TaskDetailDto>.Ok(result));
     }
 
+    /// <summary>[UC-26 | PRJ:PM+] PM phê duyệt hoàn thành công việc (In Review → Done — BR-04)</summary>
     [HttpPost("tasks/{taskId:guid}/review/approve")]
     public async Task<ActionResult<ApiResponse<TaskDetailDto>>> ApproveReview(
         Guid taskId, [FromBody] ApproveReviewRequest? req, CancellationToken ct)
@@ -122,6 +126,7 @@ public class TasksController : ControllerBase
         return Ok(ApiResponse<TaskDetailDto>.Ok(result));
     }
 
+    /// <summary>[UC-26 | PRJ:PM+] PM từ chối &amp; trả về In Progress (bắt buộc nhập reviewNote — BR-04)</summary>
     [HttpPost("tasks/{taskId:guid}/review/reject")]
     public async Task<ActionResult<ApiResponse<TaskDetailDto>>> RejectReview(
         Guid taskId, [FromBody] RejectReviewRequest req, CancellationToken ct)
@@ -130,6 +135,7 @@ public class TasksController : ControllerBase
         return Ok(ApiResponse<TaskDetailDto>.Ok(result));
     }
 
+    /// <summary>[UC-26 | PRJ:PM+] Mở lại công việc đã Done (chặn nếu Sprint đã đóng — BR-06)</summary>
     [HttpPost("tasks/{taskId:guid}/reopen")]
     public async Task<ActionResult<ApiResponse<TaskDetailDto>>> ReopenTask(
         Guid taskId, [FromBody] ReopenTaskRequest? req, CancellationToken ct)

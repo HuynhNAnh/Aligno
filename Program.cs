@@ -18,12 +18,18 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Npgsql;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Database (SQL Server LocalDB / EF Core 10)
+// 1. Database (PostgreSQL / Supabase via EF Core 10 + Npgsql)
+var rawConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? Environment.GetEnvironmentVariable("DATABASE_URL")
+    ?? throw new InvalidOperationException("Chưa cấu hình ConnectionStrings:DefaultConnection (hoặc DATABASE_URL).");
+
 builder.Services.AddDbContext<AlignoDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseNpgsql(BuildPostgresConnectionString(rawConnectionString)));
 
 // 2. Core & Caching
 builder.Services.AddMemoryCache();
@@ -139,8 +145,19 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "Aligno Backend API",
         Version = "v1",
-        Description = "ASP.NET Core 10 Backend API for Aligno — Multi-Workspace Scrumban, Mandatory PM Review Gate, Time Tracking & SignalR Realtime."
+        Description = """
+            **ASP.NET Core 10 Backend API cho nền tảng quản lý dự án & công việc nhóm Aligno**
+            - **Mô hình**: Multi-Workspace · Scrumban (Backlog + Sprint + Kanban) · Mandatory PM Review Gate (`BR-04`) · Time Tracking (`BR-07`) · Realtime SignalR (`/hubs/project-board`, `/hubs/notifications`)
+            - **Cách xác thực**: Đăng ký (`POST /api/v1/auth/register`) → Xác thực (`POST /api/v1/auth/verify-email`) → Đăng nhập (`POST /api/v1/auth/login`) → dán `data.accessToken` vào mục **Authentication (Bearer)**.
+            """
     });
+
+    var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+    if (File.Exists(xmlPath))
+    {
+        options.IncludeXmlComments(xmlPath, includeControllerXmlComments: true);
+    }
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
@@ -163,12 +180,19 @@ var app = builder.Build();
 // Auto-Migrate & Seed Demo Data on Startup
 if (app.Configuration.GetValue("Database:AutoMigrate", true))
 {
+    if (rawConnectionString.Contains("YOUR_SUPABASE_DB_PASSWORD", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            "Chưa cấu hình mật khẩu Supabase! Hãy chạy lệnh:\n" +
+            "dotnet user-secrets set \"ConnectionStrings:DefaultConnection\" \"<chuỗi Session Pooler từ nút Connect trên Supabase>\"");
+    }
+
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AlignoDbContext>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     await db.Database.MigrateAsync();
 
-    if (app.Configuration.GetValue("Database:SeedDemoData", true))
+    if (app.Configuration.GetValue("Database:SeedDemoData", false))
     {
         await DbSeeder.SeedAsync(db, logger);
     }
@@ -185,6 +209,15 @@ if (app.Environment.IsDevelopment())
         c.SwaggerEndpoint("/swagger/v1/swagger.json", "Aligno API v1");
         c.RoutePrefix = "swagger";
     });
+    app.MapScalarApiReference(options =>
+    {
+        options
+            .WithTitle("Aligno API Explorer")
+            .WithTheme(ScalarTheme.Purple)
+            .WithOpenApiRoutePattern("/swagger/{documentName}/swagger.json")
+            .AddPreferredSecuritySchemes(["Bearer"]);
+    });
+    app.MapGet("/api-docs", () => Results.Redirect("/scalar/v1"));
 }
 
 // Serve Frontend static files from wwwroot/ with explicit UTF-8 charset for .html and .js
@@ -204,6 +237,10 @@ if (Directory.Exists(wwwrootPath))
                 !ct.Contains("charset=", StringComparison.OrdinalIgnoreCase))
             {
                 context.Context.Response.ContentType += "; charset=utf-8";
+            }
+            if (app.Environment.IsDevelopment())
+            {
+                context.Context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
             }
         }
     });
@@ -244,6 +281,9 @@ app.Map("/api/{**catchAll}", async context =>
     });
 });
 
+// Redirect /app (no trailing slash) cleanly to /app/
+app.MapGet("/app", () => Results.Redirect("/app/"));
+
 // Conditional SPA Fallback only when wwwroot/index.html is actually present
 if (File.Exists(wwwrootIndex))
 {
@@ -251,7 +291,8 @@ if (File.Exists(wwwrootIndex))
     {
         if (context.Request.Path.StartsWithSegments("/api") ||
             context.Request.Path.StartsWithSegments("/hubs") ||
-            context.Request.Path.StartsWithSegments("/swagger"))
+            context.Request.Path.StartsWithSegments("/swagger") ||
+            context.Request.Path.StartsWithSegments("/scalar"))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
@@ -262,3 +303,60 @@ if (File.Exists(wwwrootIndex))
 }
 
 app.Run();
+
+static string BuildPostgresConnectionString(string raw)
+{
+    var trimmed = raw.Trim();
+    NpgsqlConnectionStringBuilder csb;
+
+    if (trimmed.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
+        trimmed.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        // Parse from the LAST '@' so unencoded '@', '#', '!' characters in DB passwords still work cleanly
+        var schemeEnd = trimmed.IndexOf("://", StringComparison.Ordinal) + 3;
+        var rest = trimmed[schemeEnd..];
+        var atIdx = rest.LastIndexOf('@');
+        if (atIdx < 0)
+            throw new InvalidOperationException("Chuỗi kết nối PostgreSQL URI không hợp lệ (thiếu '@').");
+
+        var userPart = rest[..atIdx];
+        var hostAndPath = rest[(atIdx + 1)..];
+        var colonUserIdx = userPart.IndexOf(':');
+        var username = colonUserIdx >= 0 ? userPart[..colonUserIdx] : userPart;
+        var password = colonUserIdx >= 0 ? userPart[(colonUserIdx + 1)..] : string.Empty;
+
+        var slashIdx = hostAndPath.IndexOf('/');
+        var hostPort = slashIdx >= 0 ? hostAndPath[..slashIdx] : hostAndPath;
+        var dbAndQuery = slashIdx >= 0 ? hostAndPath[(slashIdx + 1)..] : "postgres";
+        var qIdx = dbAndQuery.IndexOf('?');
+        var database = qIdx >= 0 ? dbAndQuery[..qIdx] : dbAndQuery;
+
+        var portColonIdx = hostPort.LastIndexOf(':');
+        var host = portColonIdx >= 0 ? hostPort[..portColonIdx] : hostPort;
+        var port = portColonIdx >= 0 && int.TryParse(hostPort[(portColonIdx + 1)..], out var parsedPort) ? parsedPort : 5432;
+
+        csb = new NpgsqlConnectionStringBuilder
+        {
+            Host = host,
+            Port = port,
+            Database = string.IsNullOrWhiteSpace(database) ? "postgres" : database,
+            Username = Uri.UnescapeDataString(username),
+            Password = Uri.UnescapeDataString(password),
+            SslMode = SslMode.Require,
+            Pooling = true
+        };
+    }
+    else
+    {
+        csb = new NpgsqlConnectionStringBuilder(trimmed);
+    }
+
+    // Supabase Transaction Pooler (port 6543) requires disabling prepared statements / reset-on-close
+    if (csb.Port == 6543)
+    {
+        csb.MaxAutoPrepare = 0;
+        csb.NoResetOnClose = true;
+    }
+
+    return csb.ConnectionString;
+}

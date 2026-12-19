@@ -11,15 +11,15 @@ public class WorkspaceConfiguration : IEntityTypeConfiguration<Workspace>
     {
         builder.ToTable("Workspaces");
         builder.HasKey(w => w.Id);
-        builder.Property(w => w.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(w => w.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(w => w.Name).HasMaxLength(150).IsRequired();
         builder.Property(w => w.Slug).HasMaxLength(100).IsRequired();
         builder.HasIndex(w => w.Slug).IsUnique().HasDatabaseName("UX_Workspaces_Slug");
         builder.Property(w => w.Description).HasMaxLength(1000);
         builder.Property(w => w.LogoUrl).HasMaxLength(500);
         builder.Property(w => w.IsDeleted).HasDefaultValue(false);
-        builder.Property(w => w.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
-        builder.Property(w => w.UpdatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(w => w.CreatedAt).HasDefaultValueSql("now()");
+        builder.Property(w => w.UpdatedAt).HasDefaultValueSql("now()");
 
         builder.HasQueryFilter(w => !w.IsDeleted);
 
@@ -36,10 +36,10 @@ public class WorkspaceMemberConfiguration : IEntityTypeConfiguration<WorkspaceMe
     {
         builder.ToTable("WorkspaceMembers");
         builder.HasKey(wm => wm.Id);
-        builder.Property(wm => wm.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(wm => wm.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(wm => wm.Role).HasConversion<byte>().HasDefaultValue(WorkspaceRole.Member);
         builder.Property(wm => wm.IsActive).HasDefaultValue(true);
-        builder.Property(wm => wm.JoinedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(wm => wm.JoinedAt).HasDefaultValueSql("now()");
         builder.HasIndex(wm => new { wm.WorkspaceId, wm.UserId }).IsUnique().HasDatabaseName("UX_WorkspaceMembers_Workspace_User");
 
         builder.HasOne(wm => wm.Workspace)
@@ -60,14 +60,14 @@ public class WorkspaceInvitationConfiguration : IEntityTypeConfiguration<Workspa
     {
         builder.ToTable("WorkspaceInvitations");
         builder.HasKey(i => i.Id);
-        builder.Property(i => i.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(i => i.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(i => i.Email).HasMaxLength(255).IsRequired();
         builder.Property(i => i.WorkspaceRole).HasConversion<byte>().HasDefaultValue(WorkspaceRole.Member);
         builder.Property(i => i.ProjectRole).HasConversion<byte?>();
         builder.Property(i => i.TokenHash).HasMaxLength(255).IsRequired();
         builder.HasIndex(i => i.TokenHash).IsUnique().HasDatabaseName("UX_WorkspaceInvitations_TokenHash");
         builder.Property(i => i.Status).HasConversion<byte>().HasDefaultValue(InvitationStatus.Pending);
-        builder.Property(i => i.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(i => i.CreatedAt).HasDefaultValueSql("now()");
 
         builder.HasOne(i => i.Workspace)
             .WithMany(w => w.Invitations)

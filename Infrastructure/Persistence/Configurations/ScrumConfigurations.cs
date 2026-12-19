@@ -11,23 +11,23 @@ public class SprintConfiguration : IEntityTypeConfiguration<Sprint>
     {
         builder.ToTable("Sprints", t =>
         {
-            t.HasCheckConstraint("CK_Sprints_Dates", "[EndDate] > [StartDate]");
+            t.HasCheckConstraint("CK_Sprints_Dates", "\"EndDate\" > \"StartDate\"");
         });
 
         builder.HasKey(s => s.Id);
-        builder.Property(s => s.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(s => s.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(s => s.Name).HasMaxLength(120).IsRequired();
         builder.Property(s => s.Goal).HasMaxLength(1000);
         builder.Property(s => s.Status).HasConversion<byte>().HasDefaultValue(SprintStatus.Planned);
         builder.Property(s => s.CommittedPoints).HasColumnType("decimal(8,2)").HasDefaultValue(0m);
         builder.Property(s => s.CompletedPoints).HasColumnType("decimal(8,2)").HasDefaultValue(0m);
-        builder.Property(s => s.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
-        builder.Property(s => s.UpdatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(s => s.CreatedAt).HasDefaultValueSql("now()");
+        builder.Property(s => s.UpdatedAt).HasDefaultValueSql("now()");
 
         // BR-05: Maximum 1 Active Sprint per Project
         builder.HasIndex(s => s.ProjectId)
             .IsUnique()
-            .HasFilter("[Status] = 1")
+            .HasFilter("\"Status\" = 1")
             .HasDatabaseName("UX_Sprints_OneActivePerProject");
 
         builder.HasOne(s => s.Project)
@@ -48,7 +48,7 @@ public class SprintDailySnapshotConfiguration : IEntityTypeConfiguration<SprintD
     {
         builder.ToTable("SprintDailySnapshots");
         builder.HasKey(s => s.Id);
-        builder.Property(s => s.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(s => s.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(s => s.RemainingPoints).HasColumnType("decimal(8,2)");
         builder.Property(s => s.CompletedPoints).HasColumnType("decimal(8,2)");
         builder.Property(s => s.RemainingEstimateHours).HasColumnType("decimal(8,2)");
@@ -70,14 +70,14 @@ public class WorkTaskConfiguration : IEntityTypeConfiguration<WorkTask>
     {
         builder.ToTable("Tasks", t =>
         {
-            t.HasCheckConstraint("CK_Tasks_Dates", "[DueDate] IS NULL OR [StartDate] IS NULL OR [DueDate] >= [StartDate]");
-            t.HasCheckConstraint("CK_Tasks_StoryPoints", "[StoryPoints] IS NULL OR [StoryPoints] >= 0");
-            t.HasCheckConstraint("CK_Tasks_EstimateHours", "[EstimateHours] IS NULL OR [EstimateHours] >= 0");
-            t.HasCheckConstraint("CK_Tasks_TotalLoggedMinutes", "[TotalLoggedMinutes] >= 0");
+            t.HasCheckConstraint("CK_Tasks_Dates", "\"DueDate\" IS NULL OR \"StartDate\" IS NULL OR \"DueDate\" >= \"StartDate\"");
+            t.HasCheckConstraint("CK_Tasks_StoryPoints", "\"StoryPoints\" IS NULL OR \"StoryPoints\" >= 0");
+            t.HasCheckConstraint("CK_Tasks_EstimateHours", "\"EstimateHours\" IS NULL OR \"EstimateHours\" >= 0");
+            t.HasCheckConstraint("CK_Tasks_TotalLoggedMinutes", "\"TotalLoggedMinutes\" >= 0");
         });
 
         builder.HasKey(t => t.Id);
-        builder.Property(t => t.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(t => t.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(t => t.TaskCode).HasMaxLength(20).IsRequired();
         builder.Property(t => t.Title).HasMaxLength(255).IsRequired();
         builder.Property(t => t.TaskType).HasConversion<byte>().HasDefaultValue(TaskType.Task);
@@ -91,9 +91,12 @@ public class WorkTaskConfiguration : IEntityTypeConfiguration<WorkTask>
         builder.Property(t => t.ReopenCount).HasDefaultValue(0);
         builder.Property(t => t.IsLocked).HasDefaultValue(false);
         builder.Property(t => t.IsDeleted).HasDefaultValue(false);
-        builder.Property(t => t.RowVersion).IsRowVersion();
-        builder.Property(t => t.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
-        builder.Property(t => t.UpdatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(t => t.RowVersion)
+            .IsConcurrencyToken()
+            .IsRequired()
+            .HasDefaultValueSql("'\\x0000000000000001'::bytea");
+        builder.Property(t => t.CreatedAt).HasDefaultValueSql("now()");
+        builder.Property(t => t.UpdatedAt).HasDefaultValueSql("now()");
 
         builder.HasQueryFilter(t => !t.IsDeleted);
 
@@ -104,19 +107,19 @@ public class WorkTaskConfiguration : IEntityTypeConfiguration<WorkTask>
         // Covering & filtered indexes from Database Design
         builder.HasIndex(t => new { t.ProjectId, t.SprintId, t.ColumnId, t.BoardOrder })
             .IncludeProperties(t => new { t.TaskCode, t.Title, t.Priority, t.TaskType, t.AssigneeId, t.DueDate, t.TotalLoggedMinutes })
-            .HasFilter("[IsDeleted] = 0")
+            .HasFilter("\"IsDeleted\" = false")
             .HasDatabaseName("IX_Tasks_KanbanBoard");
 
         builder.HasIndex(t => new { t.ProjectId, t.BacklogRank })
-            .HasFilter("[SprintId] IS NULL AND [IsDeleted] = 0")
+            .HasFilter("\"SprintId\" IS NULL AND \"IsDeleted\" = false")
             .HasDatabaseName("IX_Tasks_ProductBacklog");
 
         builder.HasIndex(t => new { t.AssigneeId, t.Status, t.DueDate })
-            .HasFilter("[IsDeleted] = 0 AND [AssigneeId] IS NOT NULL")
+            .HasFilter("\"IsDeleted\" = false AND \"AssigneeId\" IS NOT NULL")
             .HasDatabaseName("IX_Tasks_MyTasks");
 
         builder.HasIndex(t => new { t.DueDate, t.Status })
-            .HasFilter("[IsDeleted] = 0 AND [Status] <> 5 AND [Status] <> 6 AND [DueDate] IS NOT NULL")
+            .HasFilter("\"IsDeleted\" = false AND \"Status\" <> 5 AND \"Status\" <> 6 AND \"DueDate\" IS NOT NULL")
             .HasDatabaseName("IX_Tasks_DeadlineScan");
 
         builder.HasOne(t => t.Project)
@@ -160,12 +163,12 @@ public class TaskReviewConfiguration : IEntityTypeConfiguration<TaskReview>
         {
             t.HasCheckConstraint(
                 "CK_TaskReviews_RejectNoteRequired",
-                "[Decision] <> 2 OR ([ReviewNote] IS NOT NULL AND LEN(LTRIM(RTRIM([ReviewNote]))) > 0)");
+                "\"Decision\" <> 2 OR (\"ReviewNote\" IS NOT NULL AND length(btrim(\"ReviewNote\")) > 0)");
         });
 
         builder.HasKey(r => r.Id);
-        builder.Property(r => r.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
-        builder.Property(r => r.SubmittedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(r => r.Id).HasDefaultValueSql("gen_random_uuid()");
+        builder.Property(r => r.SubmittedAt).HasDefaultValueSql("now()");
         builder.Property(r => r.Decision).HasConversion<byte>().HasDefaultValue(ReviewDecision.Pending);
         builder.Property(r => r.ReviewNote).HasMaxLength(2000);
 
@@ -192,11 +195,11 @@ public class SubtaskConfiguration : IEntityTypeConfiguration<Subtask>
     {
         builder.ToTable("Subtasks");
         builder.HasKey(s => s.Id);
-        builder.Property(s => s.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(s => s.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(s => s.Title).HasMaxLength(255).IsRequired();
         builder.Property(s => s.IsCompleted).HasDefaultValue(false);
         builder.Property(s => s.SortOrder).HasDefaultValue(0);
-        builder.Property(s => s.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(s => s.CreatedAt).HasDefaultValueSql("now()");
 
         builder.HasOne(s => s.Task)
             .WithMany(t => t.Subtasks)
@@ -235,13 +238,13 @@ public class TaskDependencyConfiguration : IEntityTypeConfiguration<TaskDependen
     {
         builder.ToTable("TaskDependencies", t =>
         {
-            t.HasCheckConstraint("CK_TaskDependencies_NotSelf", "[TaskId] <> [DependsOnTaskId]");
+            t.HasCheckConstraint("CK_TaskDependencies_NotSelf", "\"TaskId\" <> \"DependsOnTaskId\"");
         });
 
         builder.HasKey(d => d.Id);
-        builder.Property(d => d.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+        builder.Property(d => d.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(d => d.DependencyType).HasConversion<byte>().HasDefaultValue(DependencyType.BlockedBy);
-        builder.Property(d => d.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+        builder.Property(d => d.CreatedAt).HasDefaultValueSql("now()");
         builder.HasIndex(d => new { d.TaskId, d.DependsOnTaskId }).IsUnique().HasDatabaseName("UX_TaskDependencies_Pair");
 
         builder.HasOne(d => d.Task)

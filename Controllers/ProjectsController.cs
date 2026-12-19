@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aligno.Controllers;
 
+/// <summary>Nhóm 3: Dự án, Thành viên Dự án RBAC, Cột Kanban/WIP &amp; Nhãn (UC-11..UC-15, UC-21, UC-27, BR-09, BR-14)</summary>
 [ApiController]
 [Authorize]
 [Route("api/v1")]
@@ -28,6 +29,7 @@ public class ProjectsController : ControllerBase
         return Ok(ApiResponse<List<ProjectDto>>.Ok(result));
     }
 
+    /// <summary>[UC-11 | WS:Admin+] Tạo dự án mới kèm 4 cột Kanban chuẩn (To Do, In Progress, In Review, Done)</summary>
     [HttpPost("workspaces/{workspaceId:guid}/projects")]
     public async Task<ActionResult<ApiResponse<ProjectDto>>> Create(Guid workspaceId, [FromBody] CreateProjectRequest req, CancellationToken ct)
     {
@@ -49,6 +51,7 @@ public class ProjectsController : ControllerBase
         return Ok(ApiResponse<ProjectDto>.Ok(result));
     }
 
+    /// <summary>[UC-13 | PRJ:PM+] Lưu trữ dự án sang chế độ Chỉ đọc (Archived — BR-14)</summary>
     [HttpPost("projects/{projectId:guid}/archive")]
     public async Task<ActionResult<ApiResponse<ProjectDto>>> Archive(Guid projectId, CancellationToken ct)
     {
@@ -56,6 +59,7 @@ public class ProjectsController : ControllerBase
         return Ok(ApiResponse<ProjectDto>.Ok(result));
     }
 
+    /// <summary>[UC-13 | PRJ:PM+] Khôi phục dự án từ Archived về Active</summary>
     [HttpPost("projects/{projectId:guid}/restore")]
     public async Task<ActionResult<ApiResponse<ProjectDto>>> Restore(Guid projectId, CancellationToken ct)
     {
@@ -79,6 +83,7 @@ public class ProjectsController : ControllerBase
         return Ok(ApiResponse<List<ProjectMemberDto>>.Ok(result));
     }
 
+    /// <summary>[UC-15 | PRJ:PM+] Thêm thành viên Workspace vào dự án kèm vai trò (PM/TeamMember/Viewer — BR-02)</summary>
     [HttpPost("projects/{projectId:guid}/members")]
     public async Task<ActionResult<ApiResponse<ProjectMemberDto>>> AddMember(Guid projectId, [FromBody] AddProjectMemberRequest req, CancellationToken ct)
     {
@@ -133,6 +138,7 @@ public class ProjectsController : ControllerBase
         return Ok(ApiResponse<List<BoardColumnDto>>.Ok(result));
     }
 
+    /// <summary>[UC-21 | PRJ:PM+] Xóa cột tùy chỉnh &amp; chuyển Task sang cột đích (bảo vệ cột In Review/Done — BR-09)</summary>
     [HttpDelete("projects/{projectId:guid}/columns/{columnId:guid}")]
     public async Task<ActionResult<ApiResponse<object>>> DeleteColumn(
         Guid projectId, Guid columnId, [FromQuery] Guid? targetColumnId, CancellationToken ct)

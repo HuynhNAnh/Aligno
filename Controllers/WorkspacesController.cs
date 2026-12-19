@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aligno.Controllers;
 
+/// <summary>Nhóm 2: Quản lý Không gian làm việc Multi-Workspace, Thành viên &amp; Lời mời (UC-06..UC-09, BR-01, BR-10, BR-12)</summary>
 [ApiController]
 [Authorize]
 [Route("api/v1/workspaces")]
@@ -26,6 +27,7 @@ public class WorkspacesController : ControllerBase
         _currentUser = currentUser;
     }
 
+    /// <summary>[UC-10] Danh sách các Workspace người dùng đang tham gia</summary>
     [HttpGet]
     public async Task<ActionResult<ApiResponse<List<WorkspaceDto>>>> GetMyWorkspaces(CancellationToken ct)
     {
@@ -33,6 +35,7 @@ public class WorkspacesController : ControllerBase
         return Ok(ApiResponse<List<WorkspaceDto>>.Ok(result));
     }
 
+    /// <summary>[UC-06] Tạo Workspace mới (tự gán vai trò Workspace Owner)</summary>
     [HttpPost]
     public async Task<ActionResult<ApiResponse<WorkspaceDto>>> Create([FromBody] CreateWorkspaceRequest req, CancellationToken ct)
     {
@@ -54,6 +57,7 @@ public class WorkspacesController : ControllerBase
         return Ok(ApiResponse<WorkspaceDto>.Ok(result));
     }
 
+    /// <summary>[UC-08 | WS:Owner] Chuyển nhượng quyền Workspace Owner (BR-01)</summary>
     [HttpPost("{workspaceId:guid}/transfer-ownership")]
     public async Task<ActionResult<ApiResponse<object>>> TransferOwnership(Guid workspaceId, [FromBody] TransferOwnershipRequest req, CancellationToken ct)
     {
@@ -75,6 +79,7 @@ public class WorkspacesController : ControllerBase
         return Ok(ApiResponse<List<WorkspaceMemberDto>>.Ok(result));
     }
 
+    /// <summary>[UC-09 | WS:Admin+] Đổi vai trò thành viên Workspace (chặn hạ quyền Owner cuối — BR-01)</summary>
     [HttpPatch("{workspaceId:guid}/members/{userId:guid}/role")]
     public async Task<ActionResult<ApiResponse<WorkspaceMemberDto>>> UpdateMemberRole(
         Guid workspaceId, Guid userId, [FromBody] UpdateWorkspaceMemberRoleRequest req, CancellationToken ct)
@@ -83,6 +88,7 @@ public class WorkspacesController : ControllerBase
         return Ok(ApiResponse<WorkspaceMemberDto>.Ok(result));
     }
 
+    /// <summary>[UC-09 | WS:Admin+] Gỡ thành viên khỏi Workspace (Task chưa Done chuyển sang Unassigned — BR-10)</summary>
     [HttpDelete("{workspaceId:guid}/members/{userId:guid}")]
     public async Task<ActionResult<ApiResponse<object>>> RemoveMember(Guid workspaceId, Guid userId, CancellationToken ct)
     {
@@ -90,6 +96,7 @@ public class WorkspacesController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { message = "Đã gỡ thành viên khỏi Workspace." }));
     }
 
+    /// <summary>[UC-09 | WS:Admin+] Gửi lời mời tham gia Workspace/Dự án qua email (hạn 7 ngày, dùng 1 lần — BR-12)</summary>
     [HttpPost("{workspaceId:guid}/invitations")]
     public async Task<ActionResult<ApiResponse<InvitationDto>>> CreateInvitation(
         Guid workspaceId, [FromBody] CreateInvitationRequest req, CancellationToken ct)

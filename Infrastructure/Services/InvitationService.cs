@@ -76,11 +76,11 @@ public class InvitationService
         _db.WorkspaceInvitations.Add(invitation);
         await _db.SaveChangesAsync(ct);
 
-        var baseUrl = _config["Email:FrontendBaseUrl"] ?? "http://localhost:5173";
+        var baseUrl = _config["Email:FrontendBaseUrl"] ?? "http://localhost:5039";
         await _email.SendAsync(
             email,
             $"[Aligno] Lời mời tham gia Workspace {access.Workspace.Name}",
-            $"<p>{System.Net.WebUtility.HtmlEncode(inviter.FullName)} đã mời bạn tham gia <b>{System.Net.WebUtility.HtmlEncode(access.Workspace.Name)}</b>.</p><p><a href='{baseUrl}/invite/{rawToken}'>Chấp nhận lời mời</a> (Token: <code>{rawToken}</code>)</p>",
+            $"<p>{System.Net.WebUtility.HtmlEncode(inviter.FullName)} đã mời bạn tham gia <b>{System.Net.WebUtility.HtmlEncode(access.Workspace.Name)}</b>.</p><p><a href='{baseUrl}/app/?invite={rawToken}'>Chấp nhận lời mời</a> (Token: <code>{rawToken}</code>)</p>",
             ct);
 
         var existingUser = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct);

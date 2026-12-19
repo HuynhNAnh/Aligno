@@ -77,8 +77,8 @@ public class AdminService
         var query = _db.Users.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var q = search.Trim();
-            query = query.Where(u => u.Email.Contains(q) || u.FullName.Contains(q));
+            var pattern = $"%{search.Trim()}%";
+            query = query.Where(u => EF.Functions.ILike(u.Email, pattern) || EF.Functions.ILike(u.FullName, pattern));
         }
         if (status.HasValue) query = query.Where(u => u.Status == status.Value);
         if (role.HasValue) query = query.Where(u => u.SystemRole == role.Value);
@@ -170,8 +170,8 @@ public class AdminService
         var query = _db.Workspaces.IgnoreQueryFilters().AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var q = search.Trim();
-            query = query.Where(w => w.Name.Contains(q) || w.Slug.Contains(q));
+            var pattern = $"%{search.Trim()}%";
+            query = query.Where(w => EF.Functions.ILike(w.Name, pattern) || EF.Functions.ILike(w.Slug, pattern));
         }
 
         var total = await query.CountAsync(ct);
@@ -206,10 +206,22 @@ public class AdminService
         pageSize = Math.Clamp(pageSize, 1, 100);
 
         var query = _db.SystemAuditLogs.AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(action)) query = query.Where(a => a.Action.Contains(action.Trim()));
+        if (!string.IsNullOrWhiteSpace(action))
+        {
+            var pattern = $"%{action.Trim()}%";
+            query = query.Where(a => EF.Functions.ILike(a.Action, pattern));
+        }
         if (filterActorId.HasValue) query = query.Where(a => a.ActorId == filterActorId.Value);
-        if (from.HasValue) query = query.Where(a => a.CreatedAt >= from.Value);
-        if (to.HasValue) query = query.Where(a => a.CreatedAt <= to.Value);
+        if (from.HasValue)
+        {
+            var utcFrom = from.Value.Kind == DateTimeKind.Utc ? from.Value : DateTime.SpecifyKind(from.Value, DateTimeKind.Utc);
+            query = query.Where(a => a.CreatedAt >= utcFrom);
+        }
+        if (to.HasValue)
+        {
+            var utcTo = to.Value.Kind == DateTimeKind.Utc ? to.Value : DateTime.SpecifyKind(to.Value, DateTimeKind.Utc);
+            query = query.Where(a => a.CreatedAt <= utcTo);
+        }
 
         var total = await query.CountAsync(ct);
         var items = await query

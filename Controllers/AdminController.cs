@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aligno.Controllers;
 
+/// <summary>Nhóm 10: Quản trị Hệ thống — Dashboard, Khóa tài khoản tức thì ForceLogout &amp; System Audit Logs (UC-40..UC-42)</summary>
 [ApiController]
 [Authorize]
 [Route("api/v1/admin")]
@@ -22,6 +23,7 @@ public class AdminController : ControllerBase
         _currentUser = currentUser;
     }
 
+    /// <summary>[UC-41 | SysAdmin] Thống kê tổng quan toàn hệ thống (Users, Workspaces, Projects, Realtime, Storage)</summary>
     [HttpGet("dashboard")]
     public async Task<ActionResult<ApiResponse<AdminDashboardDto>>> GetDashboard(CancellationToken ct)
     {
@@ -42,6 +44,7 @@ public class AdminController : ControllerBase
         return Ok(ApiResponse<List<AdminUserDto>>.Ok(paged.Items, paged.Meta));
     }
 
+    /// <summary>[UC-40 | SysAdmin] Khóa (Suspended) hoặc Mở khóa (Active) người dùng; tự thu hồi RefreshToken &amp; đẩy SignalR ForceLogout</summary>
     [HttpPatch("users/{userId:guid}/status")]
     public async Task<ActionResult<ApiResponse<AdminUserDto>>> UpdateUserStatus(
         Guid userId, [FromBody] UpdateUserStatusRequest req, CancellationToken ct)
