@@ -108,7 +108,9 @@ export function scrollBehavior() {
 }
 
 export function setMobileSidebarOpen(open) {
-  document.getElementById("sidebar").classList.toggle("open", open);
+  const sidebar = document.getElementById("sidebar");
+  sidebar.classList.toggle("open", open);
+  sidebar.inert = !open && window.matchMedia("(max-width: 650px)").matches;
   document.getElementById("sidebar-backdrop").classList.toggle("visible", open);
   document.getElementById("mobile-menu").setAttribute("aria-expanded", String(open));
 }

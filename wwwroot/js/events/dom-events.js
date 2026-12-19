@@ -2031,16 +2031,40 @@ export function wireDomEvents() {
   });
 
   // Sidebar controls
-  document.getElementById("sidebar-toggle").addEventListener("click", e => {
-    const collapsed = document.getElementById("app-shell").classList.toggle("sidebar-collapsed");
+  const sidebarToggle = document.getElementById("sidebar-toggle");
+  const setSidebarCollapsed = collapsed => {
+    document.getElementById("app-shell").classList.toggle("sidebar-collapsed", collapsed);
     const label = collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên";
-    e.currentTarget.setAttribute("aria-expanded", String(!collapsed));
-    e.currentTarget.setAttribute("aria-label", label);
-    e.currentTarget.title = label;
+    sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+    sidebarToggle.setAttribute("aria-label", label);
+    sidebarToggle.title = label;
+  };
+  sidebarToggle.addEventListener("click", () => {
+    setSidebarCollapsed(!document.getElementById("app-shell").classList.contains("sidebar-collapsed"));
   });
-  document.getElementById("mobile-menu").addEventListener("click", () => setMobileSidebarOpen(true));
-  document.getElementById("sidebar-close-mobile").addEventListener("click", () => setMobileSidebarOpen(false));
-  document.getElementById("sidebar-backdrop").addEventListener("click", () => setMobileSidebarOpen(false));
+  document.getElementById("sidebar-workspace-shortcut").addEventListener("click", () => {
+    setSidebarCollapsed(false);
+    document.getElementById("workspace-select").focus();
+  });
+  document.getElementById("sidebar-projects-toggle").addEventListener("click", e => {
+    const projects = document.getElementById("sidebar-projects");
+    projects.hidden = !projects.hidden;
+    e.currentTarget.setAttribute("aria-expanded", String(!projects.hidden));
+  });
+  const closeMobileSidebar = () => {
+    setMobileSidebarOpen(false);
+    document.getElementById("mobile-menu").focus();
+  };
+  document.getElementById("mobile-menu").addEventListener("click", () => {
+    setMobileSidebarOpen(true);
+    document.getElementById("sidebar-close-mobile").focus();
+  });
+  document.getElementById("sidebar-close-mobile").addEventListener("click", closeMobileSidebar);
+  document.getElementById("sidebar-backdrop").addEventListener("click", closeMobileSidebar);
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && document.getElementById("sidebar").classList.contains("open")) closeMobileSidebar();
+  });
   window.matchMedia("(max-width: 650px)").addEventListener("change", () => setMobileSidebarOpen(false));
+  setMobileSidebarOpen(false);
 }
 

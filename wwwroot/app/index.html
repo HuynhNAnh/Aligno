@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="/css/site.css?v=20261219q" rel="stylesheet">
+  <link href="/css/site.css?v=20261219r" rel="stylesheet">
 </head>
 <body>
   <!-- Auth Overlay (Login / Register / Forgot Password — Real Account Flow) -->
@@ -127,6 +127,7 @@
       <button type="button" class="sidebar-close-mobile icon-button" id="sidebar-close-mobile" aria-label="Đóng thanh bên" aria-controls="sidebar"><i class="bi bi-x-lg"></i></button>
 
       <div class="workspace-switcher-wrap user-only-chrome">
+        <button type="button" class="sidebar-workspace-shortcut" id="sidebar-workspace-shortcut" aria-label="Chọn Team" title="Chọn Team"><i class="bi bi-people"></i></button>
         <select id="workspace-select" class="form-select form-select-sm workspace-select" aria-label="Chọn Team / Workspace"></select>
         <button class="icon-button" id="btn-new-workspace" title="Tạo Team mới" aria-label="Tạo Team mới"><i class="bi bi-plus-lg"></i></button>
       </div>
@@ -138,63 +139,63 @@
 
       <div class="sidebar-label admin-only-chrome">QUẢN TRỊ HỆ THỐNG</div>
       <nav class="side-nav admin-only-chrome" id="admin-side-nav" aria-label="Điều hướng Quản trị Hệ thống">
-        <button class="nav-link active" data-admin-tab="overview"><i class="bi bi-speedometer2"></i><span>Tổng quan hệ thống</span></button>
-        <button class="nav-link" data-admin-tab="users"><i class="bi bi-people-fill"></i><span>Quản lý tài khoản</span><span class="nav-count" id="admin-nav-users-count">0</span></button>
-        <button class="nav-link" data-admin-tab="workspaces"><i class="bi bi-buildings"></i><span>Quản lý Workspaces</span><span class="nav-count" id="admin-nav-ws-count">0</span></button>
-        <button class="nav-link" data-admin-tab="projects"><i class="bi bi-folder2-open"></i><span>Quản lý Dự án</span><span class="nav-count" id="admin-nav-prj-count">0</span></button>
-        <button class="nav-link" data-admin-tab="announcements"><i class="bi bi-megaphone-fill"></i><span>Thông báo hệ thống</span></button>
-        <button class="nav-link" data-admin-tab="ml"><i class="bi bi-cpu-fill"></i><span>Mô hình ML</span></button>
-        <button class="nav-link" data-admin-tab="audits"><i class="bi bi-journal-text"></i><span>Nhật ký hệ thống</span></button>
+        <button class="nav-link active" data-admin-tab="overview" aria-label="Tổng quan hệ thống" title="Tổng quan hệ thống"><i class="bi bi-speedometer2"></i><span>Tổng quan hệ thống</span></button>
+        <button class="nav-link" data-admin-tab="users" aria-label="Quản lý tài khoản" title="Quản lý tài khoản"><i class="bi bi-people-fill"></i><span>Quản lý tài khoản</span><span class="nav-count" id="admin-nav-users-count">0</span></button>
+        <button class="nav-link" data-admin-tab="workspaces" aria-label="Quản lý Workspaces" title="Quản lý Workspaces"><i class="bi bi-buildings"></i><span>Quản lý Workspaces</span><span class="nav-count" id="admin-nav-ws-count">0</span></button>
+        <button class="nav-link" data-admin-tab="projects" aria-label="Quản lý dự án" title="Quản lý dự án"><i class="bi bi-folder2-open"></i><span>Quản lý Dự án</span><span class="nav-count" id="admin-nav-prj-count">0</span></button>
+        <button class="nav-link" data-admin-tab="announcements" aria-label="Thông báo hệ thống" title="Thông báo hệ thống"><i class="bi bi-megaphone-fill"></i><span>Thông báo hệ thống</span></button>
+        <button class="nav-link" data-admin-tab="ml" aria-label="Mô hình ML" title="Mô hình ML"><i class="bi bi-cpu-fill"></i><span>Mô hình ML</span></button>
+        <button class="nav-link" data-admin-tab="audits" aria-label="Nhật ký hệ thống" title="Nhật ký hệ thống"><i class="bi bi-journal-text"></i><span>Nhật ký hệ thống</span></button>
       </nav>
 
       <div class="sidebar-label user-only-chrome">KHÔNG GIAN LÀM VIỆC</div>
       <nav class="side-nav user-only-chrome" id="user-side-nav" aria-label="Điều hướng chính">
-        <button class="nav-link active" data-view="overview"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></button>
-        <button class="nav-link" data-view="my-tasks"><i class="bi bi-check2-square"></i><span>Việc của tôi</span><span class="nav-count" id="my-task-count">0</span></button>
-        <button class="nav-link" data-view="board"><i class="bi bi-kanban"></i><span>Bảng công việc</span></button>
-        <button class="nav-link" data-view="reports"><i class="bi bi-bar-chart-line"></i><span>Báo cáo</span></button>
-        <button class="nav-link" data-view="settings"><i class="bi bi-gear"></i><span>Cài đặt dự án</span></button>
+        <button class="nav-link active" data-view="overview" aria-label="Tổng quan" title="Tổng quan"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></button>
+        <button class="nav-link" data-view="my-tasks" aria-label="Việc của tôi" title="Việc của tôi"><i class="bi bi-check2-square"></i><span>Việc của tôi</span><span class="nav-count" id="my-task-count">0</span></button>
+        <button class="nav-link" data-view="board" aria-label="Bảng công việc" title="Bảng công việc"><i class="bi bi-kanban"></i><span>Bảng công việc</span></button>
+        <button class="nav-link" data-view="reports" aria-label="Báo cáo" title="Báo cáo"><i class="bi bi-bar-chart-line"></i><span>Báo cáo</span></button>
+        <button class="nav-link" data-view="settings" aria-label="Cài đặt dự án" title="Cài đặt dự án"><i class="bi bi-gear"></i><span>Cài đặt dự án</span></button>
       </nav>
 
       <div class="sidebar-label projects-label user-only-chrome">
-        DỰ ÁN CỦA BẠN
+        <button type="button" class="sidebar-section-toggle" id="sidebar-projects-toggle" aria-label="Hiện hoặc ẩn danh sách dự án" aria-controls="sidebar-projects" aria-expanded="true" title="Hiện hoặc ẩn dự án"><span>Dự án của bạn</span><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
         <button class="icon-button" id="btn-new-project" aria-label="Thêm dự án" title="Tạo dự án mới"><i class="bi bi-plus-lg"></i></button>
       </div>
       <div id="sidebar-projects" class="sidebar-projects-list user-only-chrome"></div>
 
       <div class="sidebar-bottom">
-        <div class="upgrade-card role-info-card py-2 px-3">
+        <div class="role-info-card">
           <div class="d-flex align-items-center justify-content-between mb-2">
             <span class="badge-role" id="current-role-badge">Thành viên</span>
             <span class="realtime-dot" id="realtime-status" title="Trạng thái đồng bộ trực tuyến"><i class="bi bi-broadcast"></i> Live</span>
           </div>
           <div class="small text-muted admin-only-chrome">Toàn quyền quản lý người dùng, Workspaces &amp; nhật ký bảo mật.</div>
           <div class="d-grid gap-1 user-only-chrome">
-            <button type="button" class="btn btn-sm btn-primary w-100 py-1" id="btn-sidebar-new-team" title="Tạo Team mới">
-              <i class="bi bi-plus-lg me-1"></i>Tạo Team mới
+            <button type="button" class="sidebar-secondary-action" id="btn-sidebar-new-team" title="Tạo Team mới">
+              <i class="bi bi-plus-lg"></i><span>Tạo Team mới</span>
             </button>
-            <button type="button" class="btn btn-sm upgrade-button w-100 py-1" id="btn-sidebar-team" title="Quản lý thành viên &amp; lời mời">
-              <i class="bi bi-people me-1"></i>Thành viên &amp; Lời mời
+            <button type="button" class="sidebar-secondary-action" id="btn-sidebar-team" title="Quản lý thành viên &amp; lời mời">
+              <i class="bi bi-people"></i><span>Thành viên &amp; Lời mời</span>
             </button>
           </div>
         </div>
 
         <div class="profile-row">
-          <button class="profile-button" id="btn-open-account" title="Hồ sơ cá nhân &amp; Mật khẩu">
+          <button class="profile-button" id="btn-open-account" aria-label="Hồ sơ cá nhân và mật khẩu" title="Hồ sơ cá nhân &amp; Mật khẩu">
             <span class="avatar avatar-user" id="sidebar-avatar">AL</span>
             <span class="profile-copy">
               <strong id="sidebar-user-name">Đang tải...</strong>
               <small id="sidebar-user-title">—</small>
             </span>
           </button>
-          <button class="icon-button" id="btn-logout" title="Đăng xuất"><i class="bi bi-box-arrow-right"></i></button>
+          <button class="icon-button" id="btn-logout" aria-label="Đăng xuất" title="Đăng xuất"><i class="bi bi-box-arrow-right"></i></button>
         </div>
       </div>
     </aside>
 
+    <button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên" aria-controls="sidebar" aria-expanded="true"><i class="bi bi-list" aria-hidden="true"></i></button>
     <main class="main-area">
       <header class="topbar">
-        <button type="button" class="sidebar-toggle icon-button" id="sidebar-toggle" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên" aria-controls="sidebar" aria-expanded="true"><i class="bi bi-layout-sidebar"></i></button>
         <button type="button" class="mobile-menu icon-button" id="mobile-menu" aria-label="Mở thanh bên" aria-controls="sidebar" aria-expanded="false"><i class="bi bi-list"></i></button>
         <nav class="breadcrumbs" aria-label="Đường dẫn">
           <button type="button" id="breadcrumb-workspace" data-view="overview" aria-label="Về tổng quan team">Aligno</button>

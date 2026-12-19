@@ -122,12 +122,12 @@ export function renderSidebarProjects() {
   const container = document.getElementById("sidebar-projects");
   const dots = ["dot-violet", "dot-blue", "dot-orange"];
   if (!state.projects.length) {
-    container.innerHTML = `<div class="px-2 py-2 small text-muted">Chưa có dự án</div>`;
+    container.innerHTML = `<div class="sidebar-projects-empty px-2 py-2 small text-muted">Chưa có dự án</div>`;
     return;
   }
   container.innerHTML = state.projects.map((p, idx) => `
-    <button class="project-link ${p.id === state.activeProjectId ? "active" : ""}" data-select-project="${esc(p.id)}">
-      <span class="project-dot ${dots[idx % dots.length]}"></span>
+    <button class="project-link ${p.id === state.activeProjectId ? "active" : ""}" data-select-project="${esc(p.id)}" aria-label="${esc(p.name)}" title="${esc(p.name)}">
+      <span class="project-dot ${dots[idx % dots.length]}" aria-hidden="true">${esc(String(p.projectKey || p.name || "?").slice(0, 2).toUpperCase())}</span>
       <span class="text-truncate">${esc(p.name)}</span>
       <span class="project-menu">${esc(p.projectKey)}</span>
     </button>`).join("");
