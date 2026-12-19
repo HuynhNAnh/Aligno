@@ -146,7 +146,8 @@ public record TaskDetailDto(
     List<TaskReviewDto> Reviews,
     List<TaskDependencyDto> Dependencies,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    ProjectRole CurrentUserRole = ProjectRole.Viewer);
 
 public record BoardColumnWithTasksDto(
     BoardColumnDto Column,

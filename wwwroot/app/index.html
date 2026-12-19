@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="/css/site.css?v=20261219a" rel="stylesheet">
+  <link href="/css/site.css?v=20261219c" rel="stylesheet">
 </head>
 <body>
   <!-- Auth Overlay (Login / Register / Forgot Password — Real Account Flow) -->
@@ -135,7 +135,6 @@
         <button class="nav-link active" data-view="overview"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></button>
         <button class="nav-link" data-view="my-tasks"><i class="bi bi-check2-square"></i><span>Việc của tôi</span><span class="nav-count" id="my-task-count">0</span></button>
         <button class="nav-link" data-view="board"><i class="bi bi-kanban"></i><span>Bảng công việc</span></button>
-        <button class="nav-link" data-view="backlog"><i class="bi bi-list-task"></i><span>Công việc tồn</span></button>
         <button class="nav-link" data-view="reports"><i class="bi bi-bar-chart-line"></i><span>Báo cáo</span></button>
         <button class="nav-link" data-view="settings"><i class="bi bi-gear"></i><span>Cài đặt dự án</span></button>
         <button class="nav-link d-none" id="nav-admin" data-view="admin"><i class="bi bi-shield-lock"></i><span>Quản trị hệ thống</span></button>
@@ -148,12 +147,11 @@
       <div id="sidebar-projects" class="sidebar-projects-list"></div>
 
       <div class="sidebar-bottom">
-        <div class="upgrade-card role-info-card">
-          <div class="d-flex align-items-center justify-content-between mb-1">
+        <div class="upgrade-card role-info-card py-2 px-3">
+          <div class="d-flex align-items-center justify-content-between mb-2">
             <span class="badge-role" id="current-role-badge">Thành viên</span>
             <span class="realtime-dot" id="realtime-status" title="Trạng thái đồng bộ trực tuyến"><i class="bi bi-broadcast"></i> Live</span>
           </div>
-          <p class="mb-2" id="role-hint-text">Tạo Team hoặc tham gia bằng mã lời mời để bắt đầu làm việc nhóm.</p>
           <button type="button" class="btn btn-sm upgrade-button w-100" id="btn-sidebar-team">
             <i class="bi bi-people me-1"></i>Team &amp; Lời mời
           </button>
@@ -441,6 +439,13 @@
     </div>
   </div>
 
+  <!-- Invitation Decision Modal (opened when clicking an invite notification) -->
+  <div class="modal fade" id="invite-decision-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content" id="invite-decision-content"></div>
+    </div>
+  </div>
+
   <div class="toast-container position-fixed bottom-0 end-0 p-3">
     <div class="toast align-items-center border-0" id="app-toast" role="status" aria-live="polite" aria-atomic="true">
       <div class="d-flex">
@@ -452,8 +457,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
-  <script src="/js/api.js?v=20261219a"></script>
-  <script src="/js/realtime.js?v=20261219a"></script>
-  <script src="/js/app.js?v=20261219a"></script>
+  <script src="/js/api.js?v=20261219b"></script>
+  <script src="/js/realtime.js?v=20261219b"></script>
+  <script src="/js/app.js?v=20261219c"></script>
 </body>
 </html>

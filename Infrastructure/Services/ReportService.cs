@@ -51,18 +51,19 @@ public class ReportService
 
         var total = await query.CountAsync(ct);
 
-        var items = await query
+        var rawItems = await query
             .OrderBy(t => t.DueDate == null)
             .ThenBy(t => t.DueDate)
             .ThenByDescending(t => t.Priority)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(t => new MyTaskItemDto(
+            .Select(t => new
+            {
                 t.Id,
-                t.Project.WorkspaceId,
-                t.Project.Workspace.Name,
+                WorkspaceId = t.Project.WorkspaceId,
+                WorkspaceName = t.Project.Workspace.Name,
                 t.ProjectId,
-                t.Project.Name,
+                ProjectName = t.Project.Name,
                 t.Project.ProjectKey,
                 t.TaskCode,
                 t.Title,
@@ -70,10 +71,44 @@ public class ReportService
                 t.Priority,
                 t.Status,
                 t.DueDate,
-                t.DueDate != null && t.DueDate < now && t.Status != WorkTaskStatus.Done && t.Status != WorkTaskStatus.Cancelled,
+                IsOverdue = t.DueDate != null && t.DueDate < now && t.Status != WorkTaskStatus.Done && t.Status != WorkTaskStatus.Cancelled,
                 t.TotalLoggedMinutes,
-                t.EstimateHours))
+                t.EstimateHours,
+                t.ColumnId,
+                t.RowVersion
+            })
             .ToListAsync(ct);
+
+        var projectIds = rawItems.Select(x => x.ProjectId).Distinct().ToList();
+        var inProgressColByProject = projectIds.Count == 0
+            ? new Dictionary<Guid, Guid>()
+            : (await _db.BoardColumns.AsNoTracking()
+                .Where(c => projectIds.Contains(c.ProjectId) && c.ColumnCategory == ColumnCategory.InProgress)
+                .OrderBy(c => c.SortOrder)
+                .Select(c => new { c.ProjectId, c.Id })
+                .ToListAsync(ct))
+                .GroupBy(c => c.ProjectId)
+                .ToDictionary(g => g.Key, g => g.First().Id);
+
+        var items = rawItems.Select(t => new MyTaskItemDto(
+            t.Id,
+            t.WorkspaceId,
+            t.WorkspaceName,
+            t.ProjectId,
+            t.ProjectName,
+            t.ProjectKey,
+            t.TaskCode,
+            t.Title,
+            t.TaskType,
+            t.Priority,
+            t.Status,
+            t.DueDate,
+            t.IsOverdue,
+            t.TotalLoggedMinutes,
+            t.EstimateHours,
+            t.ColumnId,
+            inProgressColByProject.TryGetValue(t.ProjectId, out var ipId) ? ipId : null,
+            FractionalIndexHelper.ToBase64RowVersion(t.RowVersion))).ToList();
 
         return PagedResult<MyTaskItemDto>.Create(items, total, page, pageSize);
     }

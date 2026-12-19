@@ -57,34 +57,61 @@ public class TaskService
         var activeSprint = await _db.Sprints.AsNoTracking()
             .FirstOrDefaultAsync(s => s.ProjectId == projectId && s.Status == SprintStatus.Active, ct);
 
-        List<TaskSummaryDto> sprintTasks = [];
-        SprintDto? activeSprintDto = null;
+        // Always show all active tasks on the Kanban board (even when no Active Sprint exists yet)
+        // so PM can immediately track newly created tasks and review submitted items -> Done.
+        var query = _db.Tasks.AsNoTracking()
+            .Where(t => t.ProjectId == projectId && t.Status != WorkTaskStatus.Cancelled);
 
         if (activeSprint is not null)
         {
-            var query = _db.Tasks.AsNoTracking()
-                .Where(t => t.ProjectId == projectId && t.SprintId == activeSprint.Id && t.Status != WorkTaskStatus.Cancelled);
+            query = query.Where(t => t.SprintId == activeSprint.Id || t.SprintId == null);
+        }
+        else
+        {
+            query = query.Where(t => t.SprintId == null || t.Sprint!.Status != SprintStatus.Completed);
+        }
 
-            if (assigneeId.HasValue) query = query.Where(t => t.AssigneeId == assigneeId.Value);
-            if (priority.HasValue) query = query.Where(t => t.Priority == priority.Value);
-            if (taskType.HasValue) query = query.Where(t => t.TaskType == taskType.Value);
-            if (labelId.HasValue) query = query.Where(t => t.TaskLabels.Any(tl => tl.LabelId == labelId.Value));
-            if (!string.IsNullOrWhiteSpace(search))
-            {
-                var pattern = $"%{search.Trim()}%";
-                query = query.Where(t => EF.Functions.ILike(t.Title, pattern) || EF.Functions.ILike(t.TaskCode, pattern));
-            }
+        if (assigneeId.HasValue) query = query.Where(t => t.AssigneeId == assigneeId.Value);
+        if (priority.HasValue) query = query.Where(t => t.Priority == priority.Value);
+        if (taskType.HasValue) query = query.Where(t => t.TaskType == taskType.Value);
+        if (labelId.HasValue) query = query.Where(t => t.TaskLabels.Any(tl => tl.LabelId == labelId.Value));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = $"%{search.Trim()}%";
+            query = query.Where(t => EF.Functions.ILike(t.Title, pattern) || EF.Functions.ILike(t.TaskCode, pattern));
+        }
 
-            sprintTasks = await QueryTaskSummariesAsync(_db, query, ct);
+        var boardTasks = await QueryTaskSummariesAsync(_db, query, ct);
 
+        SprintDto? activeSprintDto = null;
+        if (activeSprint is not null)
+        {
             var allActiveCount = await _db.Tasks.AsNoTracking().CountAsync(t => t.SprintId == activeSprint.Id && t.Status != WorkTaskStatus.Cancelled, ct);
             var doneActiveCount = await _db.Tasks.AsNoTracking().CountAsync(t => t.SprintId == activeSprint.Id && t.Status == WorkTaskStatus.Done, ct);
             activeSprintDto = SprintService.MapSprintDto(activeSprint, allActiveCount, doneActiveCount);
         }
 
+        // Resolve fallback column for any legacy task whose ColumnId is still null
+        var firstColId = columns.FirstOrDefault()?.Id;
+        Guid? ResolveColumnId(TaskSummaryDto t)
+        {
+            if (t.ColumnId.HasValue && columns.Any(c => c.Id == t.ColumnId.Value)) return t.ColumnId.Value;
+            var targetCat = t.Status switch
+            {
+                WorkTaskStatus.InProgress => ColumnCategory.InProgress,
+                WorkTaskStatus.InReview => ColumnCategory.InReview,
+                WorkTaskStatus.Done => ColumnCategory.Done,
+                WorkTaskStatus.Blocked => ColumnCategory.Blocked,
+                _ => ColumnCategory.ToDo
+            };
+            return columns.FirstOrDefault(c => c.ColumnCategory == targetCat)?.Id
+                   ?? columns.FirstOrDefault(c => c.ColumnCategory == ColumnCategory.ToDo)?.Id
+                   ?? firstColId;
+        }
+
         var boardColumns = columns.Select(col => new BoardColumnWithTasksDto(
             col,
-            sprintTasks.Where(t => t.ColumnId == col.Id).OrderBy(t => t.BoardOrder).ThenBy(t => t.CreatedAt).ToList()
+            boardTasks.Where(t => ResolveColumnId(t) == col.Id).OrderBy(t => t.BoardOrder).ThenBy(t => t.CreatedAt).ToList()
         )).ToList();
 
         return new KanbanBoardDto(
@@ -178,28 +205,33 @@ public class TaskService
             if (sprint.Status == SprintStatus.Completed)
                 throw new ForbiddenException("Không thể tạo công việc trong Sprint đã hoàn tất.", ErrorCodes.TaskLocked);
         }
-
-        BoardColumn? column = null;
-        WorkTaskStatus initialStatus = WorkTaskStatus.Backlog;
-        if (sprint?.Status == SprintStatus.Active)
+        else
         {
-            if (req.ColumnId.HasValue)
-            {
-                column = await _db.BoardColumns.FirstOrDefaultAsync(c => c.Id == req.ColumnId.Value && c.ProjectId == projectId, ct)
-                         ?? throw new NotFoundException("Không tìm thấy cột Kanban.");
-                if (column.ColumnCategory == ColumnCategory.Done && !access.IsPmOrAbove)
-                    throw new ForbiddenException("Thành viên không được tạo công việc trực tiếp ở cột Done (BR-04).", ErrorCodes.ReviewRequired);
-            }
-            else
-            {
-                column = await _db.BoardColumns
-                    .Where(c => c.ProjectId == projectId)
-                    .OrderBy(c => c.ColumnCategory == ColumnCategory.ToDo ? 0 : 1)
-                    .ThenBy(c => c.SortOrder)
-                    .FirstAsync(ct);
-            }
-            initialStatus = ProjectService.MapCategoryToStatus(column.ColumnCategory);
+            // Automatically attach to the project's Active Sprint if one is running
+            sprint = await _db.Sprints.FirstOrDefaultAsync(s => s.ProjectId == projectId && s.Status == SprintStatus.Active, ct);
         }
+
+        // Always place newly created tasks on the Kanban Board immediately (default: To Do column)
+        // so PM can track every task from creation and review it through to Done.
+        BoardColumn? column;
+        if (req.ColumnId.HasValue)
+        {
+            column = await _db.BoardColumns.FirstOrDefaultAsync(c => c.Id == req.ColumnId.Value && c.ProjectId == projectId, ct)
+                     ?? throw new NotFoundException("Không tìm thấy cột Kanban.");
+            if (column.ColumnCategory == ColumnCategory.Done && !access.IsPmOrAbove)
+                throw new ForbiddenException("Thành viên không được tạo công việc trực tiếp ở cột Done (BR-04).", ErrorCodes.ReviewRequired);
+        }
+        else
+        {
+            column = await _db.BoardColumns
+                .Where(c => c.ProjectId == projectId)
+                .OrderBy(c => c.ColumnCategory == ColumnCategory.ToDo ? 0 : 1)
+                .ThenBy(c => c.SortOrder)
+                .FirstOrDefaultAsync(ct);
+        }
+        WorkTaskStatus initialStatus = column is not null
+            ? ProjectService.MapCategoryToStatus(column.ColumnCategory)
+            : WorkTaskStatus.ToDo;
 
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
@@ -224,7 +256,7 @@ public class TaskService
             .MaxAsync(ct) ?? 0m;
 
         var maxBoardOrder = column is not null
-            ? (await _db.Tasks.Where(t => t.ProjectId == projectId && t.SprintId == sprint!.Id && t.ColumnId == column.Id)
+            ? (await _db.Tasks.Where(t => t.ProjectId == projectId && t.ColumnId == column.Id)
                 .Select(t => (decimal?)t.BoardOrder).MaxAsync(ct) ?? 0m) + FractionalIndexHelper.Step
             : 0m;
 
@@ -330,9 +362,9 @@ public class TaskService
             .FirstOrDefaultAsync(t => t.Id == taskId, ct)
             ?? throw new NotFoundException("Không tìm thấy công việc.");
 
-        await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.Viewer, requireWrite: false, ct);
+        var access = await _permissions.EnsureProjectRoleAsync(userId, task.ProjectId, ProjectRole.Viewer, requireWrite: false, ct);
 
-        return MapTaskDetail(task);
+        return MapTaskDetail(task, access.EffectiveProjectRole);
     }
 
     public async Task<TaskDetailDto> UpdateTaskAsync(Guid userId, Guid taskId, UpdateTaskRequest req, CancellationToken ct = default)
@@ -1185,13 +1217,20 @@ public class TaskService
             .Select(pm => pm.UserId)
             .ToListAsync(ct);
 
-        foreach (var pmId in pmIds)
+        var wsAdminIds = await _db.WorkspaceMembers.AsNoTracking()
+            .Where(wm => wm.WorkspaceId == project.WorkspaceId && wm.IsActive
+                         && (wm.Role == WorkspaceRole.Owner || wm.Role == WorkspaceRole.Admin)
+                         && wm.UserId != actor.Id)
+            .Select(wm => wm.UserId)
+            .ToListAsync(ct);
+
+        foreach (var pmId in pmIds.Concat(wsAdminIds).Distinct())
         {
             await _notifications.NotifyAsync(
                 pmId,
                 NotificationEventType.SubmittedReview,
                 $"Chờ kiểm duyệt: {task.TaskCode}",
-                $"{actor.FullName} đã nộp {task.TaskCode} ({task.Title}) sang In Review chờ bạn phê duyệt.",
+                $"{actor.FullName} đã đánh dấu hoàn thành {task.TaskCode} ({task.Title}) — chờ bạn duyệt sang Done.",
                 $"/projects/{project.Id}/tasks/{task.Id}",
                 project.WorkspaceId,
                 project.Id,
@@ -1324,7 +1363,7 @@ public class TaskService
         }).ToList();
     }
 
-    private static TaskDetailDto MapTaskDetail(WorkTask t) => new(
+    private static TaskDetailDto MapTaskDetail(WorkTask t, ProjectRole currentUserRole = ProjectRole.Viewer) => new(
         t.Id,
         t.ProjectId,
         t.Project.ProjectKey,
@@ -1363,7 +1402,8 @@ public class TaskService
         t.Dependencies.Select(d => new TaskDependencyDto(
             d.Id, d.TaskId, d.DependsOnTaskId, d.DependsOnTask.TaskCode, d.DependsOnTask.Title, d.DependsOnTask.Status, d.DependencyType)).ToList(),
         t.CreatedAt,
-        t.UpdatedAt);
+        t.UpdatedAt,
+        currentUserRole);
 
     private static TaskReviewDto MapReview(TaskReview r) => new(
         r.Id,

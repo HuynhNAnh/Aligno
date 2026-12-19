@@ -367,17 +367,20 @@ static string BuildPostgresConnectionString(string raw)
         csb = new NpgsqlConnectionStringBuilder(trimmed);
     }
 
-    // Supabase Nano Session Pooler resilience: keep pool small, prune idle connections quickly, and enable TCP keepalive
+    // Supabase Nano Session Pooler resilience: keep enough slots for concurrent UI loads,
+    // prune idle sockets quickly, keep TCP alive, and fail fast on stalled reads.
     if (!csb.ContainsKey("Maximum Pool Size") && !csb.ContainsKey("MaxPoolSize"))
-        csb.MaxPoolSize = 5;
+        csb.MaxPoolSize = 15;
     if (!csb.ContainsKey("Connection Idle Lifetime"))
         csb.ConnectionIdleLifetime = 20;
     if (!csb.ContainsKey("Connection Pruning Interval"))
         csb.ConnectionPruningInterval = 10;
     if (!csb.ContainsKey("Keepalive"))
-        csb.KeepAlive = 30;
+        csb.KeepAlive = 20;
     if (!csb.ContainsKey("Timeout"))
-        csb.Timeout = 30;
+        csb.Timeout = 15;
+    if (!csb.ContainsKey("Command Timeout"))
+        csb.CommandTimeout = 15;
 
     // Supabase Transaction Pooler (port 6543) requires disabling prepared statements / reset-on-close
     if (csb.Port == 6543)

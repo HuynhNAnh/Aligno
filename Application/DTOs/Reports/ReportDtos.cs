@@ -18,7 +18,10 @@ public record MyTaskItemDto(
     DateTime? DueDate,
     bool IsOverdue,
     int TotalLoggedMinutes,
-    decimal? EstimateHours);
+    decimal? EstimateHours,
+    Guid? ColumnId = null,
+    Guid? InProgressColumnId = null,
+    string RowVersion = "");
 
 public record SearchProjectHitDto(Guid Id, string Name, string ProjectKey, ProjectStatus Status);
 public record SearchTaskHitDto(Guid Id, Guid ProjectId, string ProjectKey, string TaskCode, string Title, WorkTaskStatus Status, TaskPriority Priority);

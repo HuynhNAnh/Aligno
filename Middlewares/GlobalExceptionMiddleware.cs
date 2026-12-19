@@ -80,9 +80,13 @@ public class GlobalExceptionMiddleware
             await WriteProblemAsync(context, 500, ErrorCodes.InternalError, "Database error",
                 "Không thể lưu thay đổi vào cơ sở dữ liệu.");
         }
-        catch (NpgsqlException ex)
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
-            _logger.LogError(ex, "PostgreSQL connection/query error");
+            // Client disconnected or aborted the request (e.g., rapid navigation); ignore cleanly
+        }
+        catch (Exception ex) when (IsTransientDatabaseException(ex))
+        {
+            _logger.LogWarning(ex, "PostgreSQL transient connection/timeout error");
             await WriteProblemAsync(
                 context,
                 StatusCodes.Status503ServiceUnavailable,
@@ -100,6 +104,16 @@ public class GlobalExceptionMiddleware
                 "Internal server error",
                 "Đã xảy ra lỗi không mong muốn trên hệ thống.");
         }
+    }
+
+    private static bool IsTransientDatabaseException(Exception? ex)
+    {
+        while (ex is not null)
+        {
+            if (ex is NpgsqlException or TimeoutException) return true;
+            ex = ex.InnerException;
+        }
+        return false;
     }
 
     private static async Task WriteProblemAsync(

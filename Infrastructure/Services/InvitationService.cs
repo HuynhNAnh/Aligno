@@ -148,8 +148,10 @@ public class InvitationService
                 existingUser.Id,
                 NotificationEventType.Invitation,
                 $"Lời mời tham gia {access.Workspace.Name}",
-                $"{inviter.FullName} đã mời bạn tham gia không gian làm việc {access.Workspace.Name}.",
-                $"/invite/{rawToken}",
+                project is not null
+                    ? $"{inviter.FullName} đã mời bạn vào Team {access.Workspace.Name} · Dự án {project.Name}."
+                    : $"{inviter.FullName} đã mời bạn tham gia Team {access.Workspace.Name}.",
+                $"/invite-id/{invitation.Id}",
                 workspaceId,
                 project?.Id,
                 null,
@@ -237,6 +239,28 @@ public class InvitationService
             i.InvitedBy.FullName, i.ExpiresAt, i.CreatedAt);
     }
 
+    public async Task<List<InvitationDto>> GetMyPendingInvitationsAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct)
+                   ?? throw new NotFoundException("Không tìm thấy tài khoản.");
+
+        var now = DateTime.UtcNow;
+        var emailLower = user.Email.Trim().ToLowerInvariant();
+
+        var list = await _db.WorkspaceInvitations.AsNoTracking()
+            .Include(i => i.Workspace)
+            .Include(i => i.Project)
+            .Include(i => i.InvitedBy)
+            .Where(i => i.Email.ToLower() == emailLower && i.Status == InvitationStatus.Pending && i.ExpiresAt >= now)
+            .OrderByDescending(i => i.CreatedAt)
+            .ToListAsync(ct);
+
+        return list.Select(i => new InvitationDto(
+            i.Id, i.WorkspaceId, i.Workspace.Name, i.ProjectId, i.Project?.Name,
+            i.Email, i.WorkspaceRole, i.ProjectRole, i.Status,
+            i.InvitedBy.FullName, i.ExpiresAt, i.CreatedAt)).ToList();
+    }
+
     public async Task<InvitationDto> AcceptInvitationAsync(Guid userId, string rawToken, CancellationToken ct = default)
     {
         var hash = _jwt.HashToken(rawToken.Trim());
@@ -247,6 +271,23 @@ public class InvitationService
             .FirstOrDefaultAsync(x => x.TokenHash == hash, ct)
             ?? throw new NotFoundException("Lời mời không tồn tại.", ErrorCodes.TokenInvalid);
 
+        return await AcceptInvitationCoreAsync(userId, invitation, ct);
+    }
+
+    public async Task<InvitationDto> AcceptInvitationByIdAsync(Guid userId, Guid invitationId, CancellationToken ct = default)
+    {
+        var invitation = await _db.WorkspaceInvitations
+            .Include(x => x.Workspace)
+            .Include(x => x.Project)
+            .Include(x => x.InvitedBy)
+            .FirstOrDefaultAsync(x => x.Id == invitationId, ct)
+            ?? throw new NotFoundException("Lời mời không tồn tại.", ErrorCodes.TokenInvalid);
+
+        return await AcceptInvitationCoreAsync(userId, invitation, ct);
+    }
+
+    private async Task<InvitationDto> AcceptInvitationCoreAsync(Guid userId, WorkspaceInvitation invitation, CancellationToken ct)
+    {
         if (invitation.Status != InvitationStatus.Pending || invitation.ExpiresAt < DateTime.UtcNow)
         {
             if (invitation.Status == InvitationStatus.Pending && invitation.ExpiresAt < DateTime.UtcNow)
@@ -338,7 +379,29 @@ public class InvitationService
 
         invitation.Status = InvitationStatus.Accepted;
         invitation.RespondedAt = now;
+
+        // Mark matching invitation notifications as read automatically
+        await _db.Notifications
+            .Where(n => n.RecipientId == userId && n.WorkspaceId == invitation.WorkspaceId && n.EventType == NotificationEventType.Invitation && !n.IsRead)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true).SetProperty(n => n.ReadAt, now), ct);
+
         await _db.SaveChangesAsync(ct);
+
+        if (invitation.InvitedById != userId)
+        {
+            await _notifications.NotifyAsync(
+                invitation.InvitedById,
+                NotificationEventType.Invitation,
+                $"{user.FullName} đã tham gia {invitation.Workspace.Name}",
+                invitation.Project is not null
+                    ? $"{user.FullName} đã chấp nhận lời mời vào Team {invitation.Workspace.Name} · Dự án {invitation.Project.Name}."
+                    : $"{user.FullName} đã chấp nhận lời mời gia nhập Team {invitation.Workspace.Name}.",
+                $"/workspaces/{invitation.WorkspaceId}",
+                invitation.WorkspaceId,
+                invitation.ProjectId,
+                null,
+                ct);
+        }
 
         return new InvitationDto(
             invitation.Id, invitation.WorkspaceId, invitation.Workspace.Name,
@@ -351,17 +414,59 @@ public class InvitationService
     {
         var hash = _jwt.HashToken(rawToken.Trim());
         var invitation = await _db.WorkspaceInvitations
+            .Include(x => x.Workspace)
             .FirstOrDefaultAsync(x => x.TokenHash == hash, ct)
             ?? throw new NotFoundException("Lời mời không tồn tại.", ErrorCodes.TokenInvalid);
+
+        await DeclineInvitationCoreAsync(userId, invitation, ct);
+    }
+
+    public async Task DeclineInvitationByIdAsync(Guid userId, Guid invitationId, CancellationToken ct = default)
+    {
+        var invitation = await _db.WorkspaceInvitations
+            .Include(x => x.Workspace)
+            .FirstOrDefaultAsync(x => x.Id == invitationId, ct)
+            ?? throw new NotFoundException("Lời mời không tồn tại.", ErrorCodes.TokenInvalid);
+
+        await DeclineInvitationCoreAsync(userId, invitation, ct);
+    }
+
+    private async Task DeclineInvitationCoreAsync(Guid userId, WorkspaceInvitation invitation, CancellationToken ct)
+    {
+        var user = await _db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
+        if (!string.Equals(user.Email, invitation.Email, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ForbiddenException("Email tài khoản hiện tại không khớp với email được mời.");
+        }
 
         if (invitation.Status != InvitationStatus.Pending)
         {
             throw new ConflictException("Lời mời này không còn ở trạng thái Pending.");
         }
 
+        var now = DateTime.UtcNow;
         invitation.Status = InvitationStatus.Declined;
-        invitation.RespondedAt = DateTime.UtcNow;
+        invitation.RespondedAt = now;
+
+        await _db.Notifications
+            .Where(n => n.RecipientId == userId && n.WorkspaceId == invitation.WorkspaceId && n.EventType == NotificationEventType.Invitation && !n.IsRead)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true).SetProperty(n => n.ReadAt, now), ct);
+
         await _db.SaveChangesAsync(ct);
+
+        if (invitation.InvitedById != userId)
+        {
+            await _notifications.NotifyAsync(
+                invitation.InvitedById,
+                NotificationEventType.Invitation,
+                $"{user.FullName} đã từ chối lời mời",
+                $"{user.FullName} đã từ chối lời mời gia nhập Team {invitation.Workspace.Name}.",
+                $"/workspaces/{invitation.WorkspaceId}",
+                invitation.WorkspaceId,
+                invitation.ProjectId,
+                null,
+                ct);
+        }
     }
 
     private bool ShouldExposeInlineToken() =>

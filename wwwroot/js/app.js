@@ -24,11 +24,18 @@
     workloadData: null,
     timesheetData: null,
     activities: [],
+    overviewReviewTasks: [],
     notifications: { unreadCount: 0, items: [] },
+    myPendingInvitations: [],
     activeTimer: null,
     onlineUsers: [],
     activeView: "overview",
     searchTerm: "",
+    boardAssigneeFilter: "all",
+    boardReviewOnly: false,
+    myTasksStatusFilter: "all",
+    myTasksProjectFilter: "all",
+    highlightTaskId: null,
     openTaskId: null,
     openTaskDetail: null,
     editingTask: false,
@@ -314,6 +321,42 @@
     state.projects = [];
     state.activeWorkspaceId = null;
     state.activeProjectId = null;
+    state.activeView = "overview";
+    state.overviewData = null;
+    state.boardData = null;
+    state.backlogData = null;
+    state.activities = [];
+    state.burndownData = null;
+    state.velocityData = null;
+    state.workloadData = null;
+    state.timesheetData = null;
+    state.projectMembers = [];
+    state.sprints = [];
+    state.projectLabels = [];
+    state.projectColumns = [];
+    state.workspaceMembers = [];
+    state.projectTasks = [];
+    state.onlineUsers = [];
+    state.openTaskId = null;
+    state.openTaskDetail = null;
+    state.notifications = { unreadCount: 0, items: [] };
+    state.myPendingInvitations = [];
+    state.myTasks = [];
+    state.overviewReviewTasks = [];
+    state.boardAssigneeFilter = "all";
+    state.boardReviewOnly = false;
+    state.myTasksStatusFilter = "all";
+    state.myTasksProjectFilter = "all";
+    state.highlightTaskId = null;
+    document.getElementById("view-content").innerHTML = "";
+    document.getElementById("workspace-select").innerHTML = `<option value="">Đang tải...</option>`;
+    document.getElementById("sidebar-projects").innerHTML = "";
+    document.getElementById("breadcrumb-workspace").textContent = "Aligno";
+    document.getElementById("breadcrumb-project").textContent = "—";
+    document.getElementById("my-task-count").textContent = "0";
+    document.getElementById("notif-dot").classList.add("d-none");
+    document.getElementById("notif-unread-badge").textContent = "0";
+    document.getElementById("notif-list").innerHTML = "";
     showAuthScreen();
   }
 
@@ -322,11 +365,11 @@
     try {
       const meRes = await api.get("/users/me");
       state.user = meRes.data;
+      document.getElementById("view-content").innerHTML = `<div class="p-5 text-center text-muted small">Đang tải không gian làm việc...</div>`;
       showAppShell();
       updateUserChrome();
 
-      await rt.start();
-      updateRealtimeBadge(true);
+      rt.start().then(() => updateRealtimeBadge(true)).catch(() => updateRealtimeBadge(false));
 
       await loadWorkspaces();
       await Promise.all([loadActiveTimer(), loadNotifications(), loadMyTasksCount()]);
@@ -375,7 +418,10 @@
       state.activeWorkspaceId = null;
       state.projects = [];
       state.activeProjectId = null;
+      document.getElementById("breadcrumb-workspace").textContent = "Aligno";
+      document.getElementById("breadcrumb-project").textContent = "Chưa có dự án";
       renderSidebarProjects();
+      updateRoleCard();
       return;
     }
 
@@ -449,29 +495,30 @@
     const hint = document.getElementById("role-hint-text");
     if (state.user?.systemRole === "SystemAdmin" && !prj) {
       badge.textContent = "System Admin";
-      hint.textContent = "Quản trị toàn hệ thống, khóa/mở tài khoản và xem Audit Log.";
+      if (hint) hint.textContent = "Quản trị toàn hệ thống, khóa/mở tài khoản và xem Audit Log.";
       return;
     }
     if (!ws) {
       badge.textContent = "Tài khoản mới";
-      hint.textContent = "Tạo Team mới hoặc nhập mã lời mời để bắt đầu làm việc nhóm.";
+      if (hint) hint.textContent = "Tạo Team mới hoặc nhập mã lời mời để bắt đầu làm việc nhóm.";
       return;
     }
     if (!prj) {
       badge.textContent = `Team ${ws.currentUserRole}`;
-      hint.textContent = "Tạo dự án đầu tiên trong Team hoặc mời thêm đồng đội tham gia.";
+      if (hint) hint.textContent = "Tạo dự án đầu tiên trong Team hoặc mời thêm đồng đội tham gia.";
       return;
     }
     const role = currentProjectRole();
     badge.textContent = roleLabels[role] || role;
+    if (!hint) return;
     if (prj.status === "Archived") {
       hint.textContent = "Dự án đang lưu trữ (Archived) — chế độ Chỉ đọc (BR-14).";
     } else if (role === "ProjectManager") {
-      hint.textContent = "Quyền PM: Lập Sprint, quản lý Kanban và Duyệt/Từ chối công việc In Review.";
+      hint.textContent = "Quyền PM: Quản lý Kanban và Duyệt/Từ chối công việc Chờ duyệt.";
     } else if (role === "TeamMember") {
-      hint.textContent = "Quyền Member: Thực thi, bấm giờ Timer & nộp duyệt In Review (không kéo thẳng Done).";
+      hint.textContent = "Quyền Member: Thực thi & đánh dấu hoàn thành chờ PM duyệt.";
     } else {
-      hint.textContent = "Quyền Viewer: Xem tiến độ, báo cáo Agile và bình luận góp ý.";
+      hint.textContent = "Quyền Viewer: Xem tiến độ, báo cáo và bình luận góp ý.";
     }
   }
 
@@ -501,11 +548,15 @@
     }
   }
 
-  // --- Notifications ---
+  // --- Notifications & Interactive Pending Invitations ---
   async function loadNotifications() {
     try {
-      const res = await api.get("/notifications?page=1&pageSize=20");
-      state.notifications = res.data || { unreadCount: 0, items: [] };
+      const [notifRes, invRes] = await Promise.all([
+        api.get("/notifications?page=1&pageSize=20"),
+        api.get("/invitations/me").catch(() => ({ data: [] }))
+      ]);
+      state.notifications = notifRes.data || { unreadCount: 0, items: [] };
+      state.myPendingInvitations = invRes.data || [];
       renderNotificationsChrome();
     } catch {
       // ignore
@@ -513,21 +564,71 @@
   }
 
   function renderNotificationsChrome() {
-    const unread = state.notifications.unreadCount || 0;
-    document.getElementById("notif-dot").classList.toggle("d-none", unread <= 0);
-    document.getElementById("notif-unread-badge").textContent = unread;
+    const pendingInvs = state.myPendingInvitations || [];
+    const unreadNotifs = state.notifications.unreadCount || 0;
+    const badgeTotal = Math.max(unreadNotifs, pendingInvs.length);
+    document.getElementById("notif-dot").classList.toggle("d-none", badgeTotal <= 0);
+    document.getElementById("notif-unread-badge").textContent = badgeTotal;
     const list = document.getElementById("notif-list");
     const items = state.notifications.items || [];
-    if (!items.length) {
+
+    const inviteSectionHtml = pendingInvs.length ? `
+      <div class="notif-invite-section">
+        <div class="notif-invite-heading"><i class="bi bi-envelope-paper-heart me-1"></i>Lời mời đang chờ (${pendingInvs.length})</div>
+        ${pendingInvs.map(inv => `
+          <div class="notif-invite-card">
+            <div><strong>${esc(inv.workspaceName)}</strong>${inv.projectName ? ` · ${esc(inv.projectName)}` : ""}</div>
+            <div class="text-muted" style="font-size:11px">Từ ${esc(inv.invitedByName)} · Vai trò: ${esc(inv.projectRole ? (roleLabels[inv.projectRole] || inv.projectRole) : inv.workspaceRole)}</div>
+            <div class="notif-invite-actions">
+              <button type="button" class="btn btn-sm btn-success py-0 px-2 flex-fill" data-accept-invite-id="${esc(inv.id)}"><i class="bi bi-check2 me-1"></i>Chấp nhận</button>
+              <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" data-decline-invite-id="${esc(inv.id)}">Từ chối</button>
+            </div>
+          </div>`).join("")}
+      </div>` : "";
+
+    if (!items.length && !pendingInvs.length) {
       list.innerHTML = `<div class="p-3 text-center text-muted small">Chưa có thông báo mới.</div>`;
       return;
     }
-    list.innerHTML = items.map(n => `
-      <div class="notif-item ${n.isRead ? "" : "unread"}" data-notif-id="${esc(n.id)}" data-notif-task="${esc(n.taskId || "")}" data-notif-project="${esc(n.projectId || "")}">
+
+    const notifHtml = items.map(n => `
+      <div class="notif-item ${n.isRead ? "" : "unread"}" data-notif-id="${esc(n.id)}" data-notif-task="${esc(n.taskId || "")}" data-notif-project="${esc(n.projectId || "")}" data-notif-workspace="${esc(n.workspaceId || "")}" data-notif-event="${esc(n.eventType || "")}" data-notif-action="${esc(n.actionUrl || "")}">
         <strong>${esc(n.title)}</strong>
         <p>${esc(n.message)}</p>
         <small>${formatDateTime(n.createdAt)}</small>
       </div>`).join("");
+
+    list.innerHTML = inviteSectionHtml + notifHtml;
+  }
+
+  function openInviteDecisionModal(inv, rawToken = null) {
+    const expired = inv.status !== "Pending";
+    const acceptAttr = rawToken ? `data-accept-invite="${esc(rawToken)}"` : `data-accept-invite-id="${esc(inv.id)}"`;
+    const declineAttr = rawToken ? `data-decline-invite="${esc(rawToken)}"` : `data-decline-invite-id="${esc(inv.id)}"`;
+    document.getElementById("invite-decision-content").innerHTML = `
+      <div class="modal-header border-bottom">
+        <div>
+          <span class="eyebrow">LỜI MỜI GIA NHẬP</span>
+          <h2 class="modal-title">${esc(inv.workspaceName)}</h2>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body small">
+        <div class="d-grid gap-2 mb-3 p-3 rounded border bg-light">
+          <div class="d-flex justify-content-between"><span class="text-muted">Người mời:</span><strong>${esc(inv.invitedByName)}</strong></div>
+          <div class="d-flex justify-content-between"><span class="text-muted">Team / Workspace:</span><strong>${esc(inv.workspaceName)}</strong></div>
+          <div class="d-flex justify-content-between"><span class="text-muted">Vai trò Team:</span><span>${esc(inv.workspaceRole)}</span></div>
+          ${inv.projectName ? `<div class="d-flex justify-content-between"><span class="text-muted">Dự án:</span><strong>${esc(inv.projectName)} (${esc(roleLabels[inv.projectRole] || inv.projectRole)})</strong></div>` : ""}
+          <div class="d-flex justify-content-between"><span class="text-muted">Trạng thái:</span><span class="status-pill ${esc(inv.status)}">${esc(inv.status)}</span></div>
+        </div>
+        ${!expired
+          ? `<div class="d-flex gap-2">
+               <button type="button" class="btn btn-success flex-fill" ${acceptAttr}><i class="bi bi-check2-circle me-1"></i>Chấp nhận tham gia</button>
+               <button type="button" class="btn btn-outline-danger" ${declineAttr}>Từ chối</button>
+             </div>`
+          : `<div class="alert alert-secondary py-2 px-3 mb-0">Lời mời này đã được xử lý hoặc hết hạn (${esc(inv.status)}).</div>`}
+      </div>`;
+    modals.inviteDecision.show();
   }
 
   // --- Live Work Timer ---
@@ -599,19 +700,25 @@
       if (state.activeView === "overview") {
         if (!pid) return;
         const hasBurndownSprint = state.sprints.some(s => s.status === "Active" || s.status === "Completed");
-        const [ov, act, bd] = await Promise.all([
+        const [ov, act, bd, revTasks] = await Promise.all([
           api.get(`/projects/${pid}/reports/overview`),
           api.get(`/projects/${pid}/activities?page=1&pageSize=8`),
-          hasBurndownSprint ? api.get(`/projects/${pid}/reports/burndown`).catch(() => ({ data: null })) : Promise.resolve({ data: null })
+          hasBurndownSprint ? api.get(`/projects/${pid}/reports/burndown`).catch(() => ({ data: null })) : Promise.resolve({ data: null }),
+          api.get(`/projects/${pid}/tasks?status=InReview&page=1&pageSize=8`).catch(() => ({ data: [] }))
         ]);
         state.overviewData = ov.data;
         state.activities = act.data || [];
         state.burndownData = bd.data;
+        state.overviewReviewTasks = revTasks.data || [];
       } else if (state.activeView === "board") {
         if (!pid) return;
         const q = state.searchTerm.trim() ? `?search=${encodeURIComponent(state.searchTerm.trim())}` : "";
-        const res = await api.get(`/projects/${pid}/board${q}`);
+        const [res, membersRes] = await Promise.all([
+          api.get(`/projects/${pid}/board${q}`),
+          api.get(`/projects/${pid}/members`).catch(() => ({ data: state.projectMembers }))
+        ]);
         state.boardData = res.data;
+        state.projectMembers = membersRes.data || state.projectMembers;
         updateRoleCard();
       } else if (state.activeView === "backlog") {
         if (!pid) return;
@@ -669,7 +776,7 @@
   function scheduleRealtimeRefresh() {
     if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
     realtimeRefreshTimer = setTimeout(async () => {
-      await loadCurrentViewData();
+      await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
       render();
       if (state.openTaskId) {
         await refreshOpenTaskDetail();
@@ -762,7 +869,10 @@
               <button type="submit" class="btn btn-outline-primary text-nowrap">Kiểm tra</button>
             </form>
             <div id="onb-invite-preview" class="mt-3">
-              ${inv ? renderInvitePreviewCard(inv, state.pendingInviteToken) : `<div class="small text-muted">Hoặc mở trực tiếp đường dẫn lời mời <code>/app/?invite=...</code> do chủ nhóm gửi.</div>`}
+              ${inv ? renderInvitePreviewCard(inv, state.pendingInviteToken) : ""}
+              ${(state.myPendingInvitations || []).length ? `<div class="d-grid gap-2 ${inv ? "mt-2" : ""}">
+                ${state.myPendingInvitations.map(pi => renderInvitePreviewCard(pi, null)).join("")}
+              </div>` : (!inv ? `<div class="small text-muted">Hoặc mở trực tiếp đường dẫn lời mời <code>/app/?invite=...</code> do chủ nhóm gửi.</div>` : "")}
             </div>
           </section>
         </div>`;
@@ -783,6 +893,8 @@
 
   function renderInvitePreviewCard(inv, token) {
     const expired = inv.status !== "Pending";
+    const acceptAttr = token ? `data-accept-invite="${esc(token)}"` : `data-accept-invite-id="${esc(inv.id)}"`;
+    const declineAttr = token ? `data-decline-invite="${esc(token)}"` : `data-decline-invite-id="${esc(inv.id)}"`;
     return `<div class="p-3 rounded border bg-light small">
       <div class="d-flex justify-content-between align-items-center mb-2">
         <strong>Lời mời gia nhập: ${esc(inv.workspaceName)}</strong>
@@ -791,8 +903,8 @@
       <div class="text-muted mb-1">Người mời: <strong>${esc(inv.invitedByName)}</strong> · Email được mời: <code>${esc(inv.email)}</code></div>
       <div class="text-muted mb-2">Vai trò Team: <strong>${esc(inv.workspaceRole)}</strong>${inv.projectName ? ` · Dự án: <strong>${esc(inv.projectName)}</strong> (${esc(roleLabels[inv.projectRole] || inv.projectRole)})` : ""}</div>
       ${!expired ? `<div class="d-flex gap-2">
-        <button type="button" class="btn btn-sm btn-success" data-accept-invite="${esc(token)}"><i class="bi bi-check2 me-1"></i>Chấp nhận tham gia</button>
-        <button type="button" class="btn btn-sm btn-outline-danger" data-decline-invite="${esc(token)}">Từ chối</button>
+        <button type="button" class="btn btn-sm btn-success" ${acceptAttr}><i class="bi bi-check2 me-1"></i>Chấp nhận tham gia</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" ${declineAttr}>Từ chối</button>
       </div>` : `<div class="text-danger">Lời mời này không còn hiệu lực (${esc(inv.status)}).</div>`}
     </div>`;
   }
@@ -808,6 +920,7 @@
 
     const ov = state.overviewData;
     const openCount = ov ? (ov.totalTasks - ov.doneTasks) : 0;
+    const todoCount = (ov?.byStatus?.find(s => s.status === "ToDo")?.count || 0) + (ov?.byStatus?.find(s => s.status === "Backlog")?.count || 0);
     const inProgress = ov?.byStatus?.find(s => s.status === "InProgress")?.count || 0;
     const done = ov?.doneTasks || 0;
     const inReview = ov?.inReviewTasks || 0;
@@ -818,33 +931,73 @@
     const committedPts = bd?.committedPoints ?? activeSprint?.committedPoints ?? 0;
     const completedPts = activeSprint?.completedPoints ?? 0;
     const ptsPct = committedPts > 0 ? Math.min(100, Math.round((completedPts / committedPts) * 100)) : 0;
+    const reviewTasks = state.overviewReviewTasks || [];
+    const safeTotal = Math.max(1, total);
 
-    return `${pageHeading(today, `Xin chào, ${esc(firstName)} <span class='wave'>✦</span>`, `Dự án đang chọn: <strong>${esc(prj.name)} (${esc(prj.projectKey)})</strong> · Vai trò của bạn: <span class="badge-role">${esc(roleLabels[currentProjectRole()] || currentProjectRole())}</span>`, `<button class="btn btn-light" data-view="board"><i class="bi bi-kanban me-1"></i>Mở Kanban</button>${createTaskButton()}`)}
+    const progressPanelHtml = bd ? `
+      <section class="panel sprint-panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Tiến độ Sprint (Burn-down)</h2>
+            <p class="panel-subtitle">${esc(bd.sprintName)} · ${esc(bd.startDate)} → ${esc(bd.endDate)}</p>
+          </div>
+          <div class="sprint-meta"><span class="meta-dot"></span> <button class="text-link" data-view="reports">Báo cáo đầy đủ <i class="bi bi-arrow-up-right"></i></button></div>
+        </div>
+        <div class="sprint-body">
+          <div class="chart-area">${renderBurndownSvg(bd)}</div>
+          <div class="sprint-summary">
+            <div class="summary-item"><small>Hoàn tất</small><strong>${done} <span class="summary-note">/ ${total} việc (${pct}%)</span></strong><div class="progress mt-2"><div class="progress-bar" style="width:${pct}%"></div></div></div>
+            <div class="summary-item"><small>Story Points</small><strong>${completedPts} <span class="summary-note">/ ${committedPts} điểm</span></strong><div class="progress mt-2"><div class="progress-bar" style="width:${ptsPct}%"></div></div></div>
+          </div>
+        </div>
+      </section>` : `
+      <section class="panel sprint-panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Tiến độ &amp; Hàng chờ PM duyệt</h2>
+            <p class="panel-subtitle">${total ? `Đã hoàn thành ${done}/${total} công việc (${pct}%)` : "Tạo công việc đầu tiên để bắt đầu theo dõi trên Bảng công việc"}</p>
+          </div>
+          <button class="text-link" data-view="board">Mở Bảng công việc <i class="bi bi-arrow-up-right"></i></button>
+        </div>
+        <div class="px-3 pb-3">
+          <div class="overview-status-bar">
+            <div class="overview-status-seg todo" style="width:${(todoCount / safeTotal) * 100}%" title="Cần làm: ${todoCount}"></div>
+            <div class="overview-status-seg progress" style="width:${(inProgress / safeTotal) * 100}%" title="Đang làm: ${inProgress}"></div>
+            <div class="overview-status-seg review" style="width:${(inReview / safeTotal) * 100}%" title="Chờ PM duyệt: ${inReview}"></div>
+            <div class="overview-status-seg done" style="width:${(done / safeTotal) * 100}%" title="Hoàn tất: ${done}"></div>
+          </div>
+          <div class="d-flex flex-wrap gap-3 small text-muted mb-3">
+            <span><i class="bi bi-circle-fill me-1" style="color:#a5a8b8;font-size:8px"></i>Cần làm: <strong>${todoCount}</strong></span>
+            <span><i class="bi bi-circle-fill me-1" style="color:#5599ec;font-size:8px"></i>Đang làm: <strong>${inProgress}</strong></span>
+            <span><i class="bi bi-circle-fill me-1" style="color:#f1a355;font-size:8px"></i>Chờ duyệt: <strong>${inReview}</strong></span>
+            <span><i class="bi bi-circle-fill me-1" style="color:#30b891;font-size:8px"></i>Hoàn tất: <strong>${done}</strong></span>
+          </div>
+          ${reviewTasks.length ? `
+            <div class="small fw-bold text-muted mb-2"><i class="bi bi-eye me-1 text-warning"></i>Đang chờ PM duyệt (${reviewTasks.length})</div>
+            <div class="d-grid gap-2">
+              ${reviewTasks.slice(0, 4).map(rt => `
+                <div class="d-flex align-items-center justify-content-between gap-2 p-2 rounded border bg-light small clickable-row" data-open-task="${esc(rt.id)}">
+                  <div class="text-truncate"><strong>${esc(rt.taskCode)}</strong> · ${esc(rt.title)} <span class="text-muted">(${esc(rt.assignee?.fullName || "Chưa gán")})</span></div>
+                  ${isPmOrAbove() && !isProjectArchived() ? `<div class="d-flex gap-1 flex-shrink-0">
+                    <button type="button" class="btn btn-sm btn-success py-0 px-2" data-approve-task="${esc(rt.id)}" data-rv="${esc(rt.rowVersion)}"><i class="bi bi-check2 me-1"></i>Duyệt</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" data-open-reject="${esc(rt.id)}" data-rv="${esc(rt.rowVersion)}">Từ chối</button>
+                  </div>` : `<span class="status-pill InReview">Chờ duyệt</span>`}
+                </div>`).join("")}
+            </div>` : `<div class="small text-muted py-2">Hiện không có công việc nào đang chờ duyệt.</div>`}
+        </div>
+      </section>`;
+
+    return `${pageHeading(today, `Xin chào, ${esc(firstName)} <span class='wave'>✦</span>`, `Dự án đang chọn: <strong>${esc(prj.name)} (${esc(prj.projectKey)})</strong> · Vai trò của bạn: <span class="badge-role">${esc(roleLabels[currentProjectRole()] || currentProjectRole())}</span>`, `<button class="btn btn-light" data-view="board"><i class="bi bi-kanban me-1"></i>Bảng công việc</button>${createTaskButton()}`)}
       <div class="stats-grid">
         <article class="stat-card"><div class="stat-top"><span>Công việc đang mở</span><span class="stat-icon violet"><i class="bi bi-check2-square"></i></span></div><div class="stat-value">${openCount}<span class="stat-change">/ ${total} tổng</span></div><div class="stat-foot">${ov?.overdueTasks || 0} công việc quá hạn</div></article>
-        <article class="stat-card"><div class="stat-top"><span>Đang thực hiện</span><span class="stat-icon blue"><i class="bi bi-arrow-repeat"></i></span></div><div class="stat-value">${inProgress}</div><div class="stat-foot">Trên bảng Active Sprint</div></article>
-        <article class="stat-card"><div class="stat-top"><span>Đã hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${done}<span class="stat-change">${pct}%</span></div><div class="stat-foot">Đã qua kiểm duyệt PM</div></article>
-        <article class="stat-card"><div class="stat-top"><span>Chờ PM duyệt</span><span class="stat-icon orange"><i class="bi bi-eye"></i></span></div><div class="stat-value">${inReview}<span class="stat-change" style="color:#e99a57">In Review</span></div><div class="stat-foot">Tỷ lệ từ chối: ${ov?.rejectionRatePercent || 0}%</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Đang thực hiện</span><span class="stat-icon blue"><i class="bi bi-arrow-repeat"></i></span></div><div class="stat-value">${inProgress}</div><div class="stat-foot">Trên Bảng công việc</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Chờ PM duyệt</span><span class="stat-icon orange"><i class="bi bi-eye"></i></span></div><div class="stat-value">${inReview}<span class="stat-change" style="color:#e99a57">Chờ duyệt</span></div><div class="stat-foot">Cần PM kiểm tra nội dung</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Đã hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${done}<span class="stat-change">${pct}%</span></div><div class="stat-foot">Đã được PM duyệt Done</div></article>
       </div>
       <div class="dashboard-grid">
-        <section class="panel sprint-panel">
-          <div class="panel-header">
-            <div>
-              <h2 class="panel-title">Tiến độ Sprint (Burn-down thực tế)</h2>
-              <p class="panel-subtitle">${bd ? `${esc(bd.sprintName)} · ${esc(bd.startDate)} → ${esc(bd.endDate)}` : "Chưa có Sprint hoạt động"}</p>
-            </div>
-            <div class="sprint-meta"><span class="meta-dot"></span> <button class="text-link" data-view="reports">Báo cáo đầy đủ <i class="bi bi-arrow-up-right"></i></button></div>
-          </div>
-          <div class="sprint-body">
-            <div class="chart-area">${renderBurndownSvg(bd)}</div>
-            <div class="sprint-summary">
-              <div class="summary-item"><small>Story Points</small><strong>${completedPts} <span class="summary-note">/ ${committedPts} điểm</span></strong><div class="progress mt-2"><div class="progress-bar" style="width:${ptsPct}%"></div></div></div>
-              <div class="summary-item"><small>Giờ làm thực tế</small><strong>${ov?.totalLoggedHours || 0}g <span class="summary-note">/ ${ov?.totalEstimateHours || 0}g ước lượng</span></strong><div class="progress mt-2"><div class="progress-bar" style="width:${pct}%"></div></div></div>
-            </div>
-          </div>
-        </section>
+        ${progressPanelHtml}
         <section class="panel activity-panel">
-          <div class="panel-header"><div><h2 class="panel-title">Hoạt động gần đây</h2><p class="panel-subtitle">Ghi nhận tự động từ Backend</p></div></div>
+          <div class="panel-header"><div><h2 class="panel-title">Hoạt động gần đây</h2><p class="panel-subtitle">Cập nhật tự động</p></div></div>
           <div class="activity-list">
             ${state.activities.length ? state.activities.map(a => `
               <div class="activity-item">
@@ -859,21 +1012,21 @@
       </div>
       <section class="projects-section">
         <div class="panel-header px-0 pt-3 pb-3">
-          <div><h2 class="panel-title">Dự án trong ${esc(currentWorkspace()?.name || "Workspace")}</h2><p class="panel-subtitle">Nhấn vào dự án để chuyển nhanh bảng Kanban</p></div>
+          <div><h2 class="panel-title">Dự án trong ${esc(currentWorkspace()?.name || "Workspace")}</h2><p class="panel-subtitle">Nhấn vào dự án để mở nhanh Bảng công việc</p></div>
           <button class="text-link" id="overview-new-project">+ Tạo dự án mới</button>
         </div>
         <div class="project-grid">
           ${state.projects.map((p, i) => {
             const bgs = ["violet-bg", "blue-bg", "orange-bg"];
-            const doneT = p.activeSprint?.doneTasks || 0;
-            const totT = p.activeSprint?.totalTasks || 0;
+            const doneT = p.id === prj.id ? done : (p.activeSprint?.doneTasks || 0);
+            const totT = p.id === prj.id ? total : (p.activeSprint?.totalTasks || p.taskCount || 0);
             const pPct = totT ? Math.round((doneT / totT) * 100) : 0;
             return `<article class="project-card clickable-row" data-select-project="${esc(p.id)}">
               <div class="project-card-top">
                 <div class="project-card-name"><span class="project-card-icon ${bgs[i % bgs.length]}"><i class="bi bi-kanban"></i></span>${esc(p.name)}</div>
                 <span class="status-pill ${esc(p.status)}">${esc(p.projectKey)}</span>
               </div>
-              <div class="project-progress-label"><span>${p.activeSprint ? esc(p.activeSprint.name) : "Chưa có Active Sprint"}</span><strong>${pPct}%</strong></div>
+              <div class="project-progress-label"><span>${p.activeSprint ? esc(p.activeSprint.name) : `${p.taskCount} công việc`}</span><strong>${pPct}%</strong></div>
               <div class="progress"><div class="progress-bar" style="width:${pPct}%"></div></div>
               <div class="project-card-footer">
                 <span><i class="bi bi-people"></i> ${p.memberCount} thành viên</span>
@@ -915,93 +1068,121 @@
     const bd = state.boardData;
     const sprint = bd?.activeSprint;
     const cols = bd?.columns || [];
-    const role = currentProjectRole();
+    const role = bd?.currentUserRole || currentProjectRole();
+    const isPm = role === "ProjectManager";
     const archived = bd?.isArchived || isProjectArchived();
 
     const dotByCat = cat => ({ ToDo: "todo-dot", InProgress: "progress-dot", InReview: "review-dot", Done: "done-dot" }[cat] || "todo-dot");
+    const inProgressCol = cols.find(cw => cw.column.columnCategory === "InProgress")?.column || null;
+    const allTasks = cols.flatMap(cw => cw.tasks || []);
+    const pendingReviewCount = cols
+      .filter(cw => cw.column.columnCategory === "InReview")
+      .reduce((sum, cw) => sum + (cw.tasks?.length || 0), 0);
+
+    const filterTask = t => {
+      if (state.boardReviewOnly && t.status !== "InReview") return false;
+      if (state.boardAssigneeFilter === "mine") return t.assignee?.id === state.user?.id;
+      if (state.boardAssigneeFilter === "unassigned") return !t.assignee;
+      if (state.boardAssigneeFilter && state.boardAssigneeFilter !== "all") return t.assignee?.id === state.boardAssigneeFilter;
+      return true;
+    };
 
     const presenceMarkup = state.onlineUsers.length
       ? state.onlineUsers.map(u => `<span class="avatar ${avatarClass(u.userId)}" title="${esc(u.fullName)} đang xem bảng">${esc(initials(u.fullName))}</span>`).join("")
       : state.projectMembers.slice(0, 5).map(m => `<span class="avatar ${avatarClass(m.userId)}" title="${esc(m.fullName)}">${esc(initials(m.fullName))}</span>`).join("");
 
+    const assigneeOpts = [
+      `<option value="all" ${state.boardAssigneeFilter === "all" ? "selected" : ""}>Tất cả thành viên</option>`,
+      `<option value="mine" ${state.boardAssigneeFilter === "mine" ? "selected" : ""}>Chỉ việc của tôi</option>`,
+      ...state.projectMembers.map(m => `<option value="${esc(m.userId)}" ${state.boardAssigneeFilter === m.userId ? "selected" : ""}>${esc(m.fullName)}</option>`),
+      `<option value="unassigned" ${state.boardAssigneeFilter === "unassigned" ? "selected" : ""}>Chưa phân công</option>`
+    ].join("");
+
     return `${pageHeading(
-      `${esc(prj.name.toUpperCase())} / ${sprint ? esc(sprint.name.toUpperCase()) : "CHƯA CÓ ACTIVE SPRINT"}`,
-      "Bảng Kanban Sprint",
-      sprint ? (esc(sprint.goal || "Kéo thả thẻ công việc — đồng bộ thời gian thực qua SignalR.")) : "Chưa có Sprint đang chạy. Hãy vào mục Công việc tồn để bắt đầu một Sprint.",
-      `<button class="btn btn-light" data-view="backlog"><i class="bi bi-list-task me-1"></i> Backlog &amp; Sprint</button>${createTaskButton()}`
+      esc(prj.name.toUpperCase()),
+      "Bảng công việc",
+      sprint ? `${esc(sprint.name)} · ${allTasks.length} công việc trên bảng.` : `${allTasks.length} công việc đang theo dõi · Kéo thả hoặc bấm nút để cập nhật trạng thái.`,
+      `<button class="btn btn-light" data-view="my-tasks"><i class="bi bi-check2-square me-1"></i>Việc của tôi</button>${createTaskButton()}`
     )}
-    <div class="review-note">
-      <i class="bi bi-shield-check"></i>
-      <span>${archived
-        ? "<strong>Dự án đang ở trạng thái Lưu trữ (Archived · BR-14).</strong> Toàn bộ thao tác chỉnh sửa đã khóa sang Chỉ đọc."
-        : `<strong>Cổng kiểm duyệt bắt buộc (BR-04) đang bật · Vai trò của bạn: ${esc(roleLabels[role] || role)}.</strong> ${role === "TeamMember" ? "Kéo thả sang Hoàn tất (Done) sẽ bị Backend chặn (403) — hãy nộp sang Chờ duyệt (In Review)." : role === "ProjectManager" ? "Bạn có quyền nhấn Duyệt (Approve) hoặc Từ chối (Reject) các thẻ ở cột Chờ duyệt." : "Bạn đang ở chế độ Viewer (chỉ xem & bình luận)."}`
-      }</span>
-    </div>
+    ${archived ? `<div class="alert alert-warning py-2 px-3 small mb-3"><i class="bi bi-lock-fill me-1"></i><strong>Dự án đang Lưu trữ (Archived).</strong> Toàn bộ thao tác chỉnh sửa đã khóa sang Chỉ đọc.</div>` : ""}
     <div class="board-toolbar">
-      <div class="board-info">
-        ${sprint ? `<span><i class="bi bi-calendar3 me-1"></i> ${esc(sprint.startDate)} → ${esc(sprint.endDate)}</span><span>·</span><span>${sprint.doneTasks}/${sprint.totalTasks} việc Done (${sprint.completedPoints}/${sprint.committedPoints} điểm)</span>` : `<span>Chưa kích hoạt Sprint nào</span>`}
+      <div class="board-filter-bar">
+        <select class="form-select form-select-sm" id="board-filter-assignee" style="width:190px" aria-label="Lọc theo thành viên">${assigneeOpts}</select>
+        <button type="button" class="filter-pill ${pendingReviewCount > 0 ? "review-alert" : ""} ${state.boardReviewOnly ? "active" : ""}" id="btn-board-filter-review">
+          <i class="bi bi-eye"></i>Chờ PM duyệt (${pendingReviewCount})
+        </button>
       </div>
       <div class="d-flex align-items-center gap-2">
         <div class="board-members" title="Thành viên đang trực tuyến">${presenceMarkup}</div>
-        ${isPmOrAbove() && sprint && !archived ? `<button class="btn btn-sm btn-light" data-open-complete-sprint="${esc(sprint.id)}"><i class="bi bi-flag-fill me-1"></i>Đóng Sprint</button>` : ""}
+        ${isPm && sprint && !archived ? `<button class="btn btn-sm btn-light" data-open-complete-sprint="${esc(sprint.id)}"><i class="bi bi-flag-fill me-1"></i>Đóng Sprint</button>` : ""}
       </div>
     </div>
     <div class="board-grid" style="grid-template-columns: repeat(${Math.max(4, cols.length)}, minmax(200px, 1fr));">
       ${cols.map(colWrap => {
         const c = colWrap.column;
-        const cTasks = colWrap.tasks || [];
-        const isLockedDone = c.columnCategory === "Done" && !isPmOrAbove();
+        const cTasks = (colWrap.tasks || []).filter(filterTask);
+        const isLockedDone = c.columnCategory === "Done" && !isPm;
         return `<section class="board-column ${isLockedDone ? "locked-drop" : ""}" data-column-id="${esc(c.id)}" data-column-cat="${esc(c.columnCategory)}">
           <header class="column-heading">
             <span class="column-dot ${dotByCat(c.columnCategory)}"></span>
             ${esc(c.name)}
-            ${isLockedDone ? `<i class="bi bi-lock-fill text-muted small" title="Chỉ PM mới được duyệt sang Done (BR-04)"></i>` : ""}
+            ${isLockedDone ? `<i class="bi bi-lock-fill text-muted small" title="Chỉ PM mới được duyệt sang Done"></i>` : ""}
             <span class="column-count">${cTasks.length}</span>
             ${c.wipLimit ? `<span class="column-limit">WIP ${c.wipLimit}</span>` : ""}
           </header>
           <div class="task-list">
-            ${cTasks.length ? cTasks.map(t => renderBoardCard(t, c.columnCategory, archived)).join("") : `<div class="task-empty">Chưa có công việc</div>`}
+            ${cTasks.length ? cTasks.map(t => renderBoardCard(t, c.columnCategory, archived, isPm, role === "ProjectManager" || role === "TeamMember", inProgressCol?.id)).join("") : `<div class="task-empty">Chưa có công việc</div>`}
           </div>
         </section>`;
       }).join("")}
     </div>`;
   }
 
-  function renderBoardCard(t, colCat, archived) {
-    const canDrag = isMemberOrAbove() && !archived && !t.isLocked;
+  function renderBoardCard(t, colCat, archived, isPm, isMember, inProgressColId) {
+    const canDrag = isMember && !archived && !t.isLocked;
     const isOverdue = t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "Done";
     const assigneeName = t.assignee?.fullName || "Chưa gán";
     const assigneeIni = t.assignee ? initials(t.assignee.fullName) : "?";
     const typeIcon = t.taskType === "Story" ? "bookmark-star" : (t.taskType === "Bug" ? "bug" : "check2-square");
+    const isHighlighted = state.highlightTaskId && state.highlightTaskId === t.id;
 
     let quickBtns = "";
     if (!archived && !t.isLocked) {
-      if (colCat === "InReview" && isPmOrAbove()) {
+      if (colCat === "InReview") {
+        if (isPm) {
+          quickBtns = `
+            <button type="button" class="task-action-btn approve" data-approve-task="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-check2-circle me-1"></i>Duyệt → Done</button>
+            <button type="button" class="task-action-btn reject" data-open-reject="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-x-lg me-1"></i>Từ chối</button>`;
+        } else {
+          quickBtns = `<span class="small text-warning fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Chờ PM duyệt nội dung</span>`;
+        }
+      } else if (colCat === "ToDo" && isMember) {
         quickBtns = `
-          <button type="button" class="task-action-btn approve" data-approve-task="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-check2 me-1"></i>Duyệt</button>
-          <button type="button" class="task-action-btn reject" data-open-reject="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-x-lg me-1"></i>Từ chối</button>`;
-      } else if ((colCat === "InProgress" || colCat === "ToDo") && isMemberOrAbove()) {
+          ${inProgressColId ? `<button type="button" class="task-action-btn start-work" data-start-task-col="${esc(inProgressColId)}" data-task-id="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-play-fill me-1"></i>Bắt đầu</button>` : ""}
+          <button type="button" class="task-action-btn complete-work" data-submit-review="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-check2-square me-1"></i>Hoàn thành</button>`;
+      } else if ((colCat === "InProgress" || colCat === "Blocked") && isMember) {
         quickBtns = `
-          <button type="button" class="task-action-btn submit-rev" data-submit-review="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-send me-1"></i>Nộp duyệt</button>
-          <button type="button" class="task-action-btn timer" data-start-timer="${esc(t.id)}"><i class="bi bi-play-fill"></i> Bấm giờ</button>`;
+          <button type="button" class="task-action-btn complete-work" data-submit-review="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-check2-square me-1"></i>Đánh dấu hoàn thành</button>`;
       }
     }
 
-    return `<article class="task-card" data-task-id="${esc(t.id)}" data-rv="${esc(t.rowVersion)}" draggable="${canDrag ? "true" : "false"}">
+    const extraTags = [
+      ...(t.labels || []).map(l => `<span class="task-tag" style="background:${esc(l.colorHex)}18;color:${esc(l.colorHex)}">${esc(l.name)}</span>`),
+      t.attachmentCount > 0 ? `<span class="task-tag tag-blue"><i class="bi bi-paperclip me-1"></i>${t.attachmentCount}</span>` : "",
+      t.subtaskCount > 0 ? `<span class="task-tag"><i class="bi bi-list-check me-1"></i>${t.completedSubtaskCount}/${t.subtaskCount}</span>` : "",
+      t.reopenCount > 0 ? `<span class="task-tag tag-orange">Sửa lại ${t.reopenCount}x</span>` : ""
+    ].filter(Boolean).join("");
+
+    return `<article class="task-card ${isHighlighted ? "highlight-pulse" : ""}" data-task-id="${esc(t.id)}" data-rv="${esc(t.rowVersion)}" draggable="${canDrag ? "true" : "false"}">
       <div class="task-card-top">
-        <span class="task-type"><i class="bi bi-${typeIcon}"></i>${esc(typeLabels[t.taskType] || t.taskType)} · <span class="priority-label ${esc(t.priority)}">${esc(priorityLabels[t.priority] || t.priority)}</span></span>
+        <span class="task-type"><i class="bi bi-${typeIcon}"></i><span class="priority-label ${esc(t.priority)}">${esc(priorityLabels[t.priority] || t.priority)}</span></span>
         <span class="task-id">${esc(t.taskCode)}</span>
       </div>
       <h3 class="task-title">${esc(t.title)}</h3>
-      <div class="task-tags">
-        ${(t.labels || []).map(l => `<span class="task-tag" style="background:${esc(l.colorHex)}18;color:${esc(l.colorHex)}">${esc(l.name)}</span>`).join("")}
-        ${t.storyPoints != null ? `<span class="task-tag">${t.storyPoints} pts</span>` : ""}
-        ${t.totalLoggedMinutes > 0 ? `<span class="task-tag tag-blue"><i class="bi bi-stopwatch me-1"></i>${formatMinutes(t.totalLoggedMinutes)}</span>` : ""}
-        ${t.reopenCount > 0 ? `<span class="task-tag tag-orange">Sửa lại ${t.reopenCount}x</span>` : ""}
-      </div>
+      ${extraTags ? `<div class="task-tags">${extraTags}</div>` : ""}
       <div class="task-card-footer">
         <span class="task-due ${isOverdue ? "overdue" : ""}"><i class="bi bi-calendar3"></i>${formatDateShort(t.dueDate)}</span>
-        <span class="task-assignee"><span class="avatar ${avatarClass(t.assignee?.id)}">${esc(assigneeIni)}</span>${esc(assigneeName.split(" ").slice(-1)[0])}</span>
+        <span class="task-assignee"><span class="avatar ${avatarClass(t.assignee?.id)}">${esc(assigneeIni)}</span>${esc(assigneeName)}</span>
       </div>
       ${quickBtns ? `<div class="task-card-actions">${quickBtns}</div>` : ""}
     </article>`;
@@ -1073,7 +1254,7 @@
               <td>${esc(t.assignee?.fullName || "Chưa gán")}</td>
               <td>${t.storyPoints ?? "—"}</td>
               <td>${t.estimateHours != null ? `${t.estimateHours}g` : "—"}</td>
-              ${isPmOrAbove() && !archived && sprints.length ? `<td onclick="event.stopPropagation()">
+              ${isPmOrAbove() && !archived && sprints.length ? `<td>
                 <div class="d-flex gap-1">
                   <select class="form-select form-select-sm" style="max-width:170px" data-target-sprint-for="${esc(t.id)}">${sprintOptions}</select>
                   <button type="button" class="btn btn-sm btn-primary" data-add-to-sprint="${esc(t.id)}">Thêm</button>
@@ -1093,28 +1274,68 @@
     const review = open.filter(t => t.status === "InReview");
     const done = list.filter(t => t.status === "Done");
 
-    return `${pageHeading("KHÔNG GIAN CÁ NHÂN", "Việc của tôi", `Tổng hợp toàn bộ công việc được giao cho ${esc(state.user?.fullName || "")} xuyên suốt mọi Workspace/Dự án.`, createTaskButton())}
+    const projectMap = new Map();
+    list.forEach(t => projectMap.set(t.projectId, `${t.projectName} (${t.projectKey})`));
+
+    const filtered = list.filter(t => {
+      if (state.myTasksProjectFilter !== "all" && t.projectId !== state.myTasksProjectFilter) return false;
+      if (state.myTasksStatusFilter === "active") return t.status === "ToDo" || t.status === "Backlog" || t.status === "InProgress" || t.status === "Blocked";
+      if (state.myTasksStatusFilter === "review") return t.status === "InReview";
+      if (state.myTasksStatusFilter === "done") return t.status === "Done";
+      return true;
+    });
+
+    return `${pageHeading("KHÔNG GIAN CÁ NHÂN", "Việc của tôi", `Liên kết đồng bộ trực tiếp với Bảng công việc · Đánh dấu hoàn thành sẽ gửi lên cột Chờ duyệt để PM kiểm tra.`, `<button class="btn btn-light" data-view="board"><i class="bi bi-kanban me-1"></i>Bảng công việc</button>${createTaskButton()}`)}
       <div class="stats-grid">
-        <article class="stat-card"><div class="stat-top"><span>Đang mở</span><span class="stat-icon violet"><i class="bi bi-person-check"></i></span></div><div class="stat-value">${open.length}</div><div class="stat-foot">Cần bạn xử lý</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Cần xử lý</span><span class="stat-icon violet"><i class="bi bi-person-check"></i></span></div><div class="stat-value">${open.length - review.length}</div><div class="stat-foot">Cần làm / Đang thực hiện</div></article>
         <article class="stat-card"><div class="stat-top"><span>Quá hạn</span><span class="stat-icon orange"><i class="bi bi-alarm"></i></span></div><div class="stat-value">${overdue.length}</div><div class="stat-foot">Cần ưu tiên gấp</div></article>
-        <article class="stat-card"><div class="stat-top"><span>Chờ duyệt</span><span class="stat-icon blue"><i class="bi bi-eye"></i></span></div><div class="stat-value">${review.length}</div><div class="stat-foot">Đang chờ PM kiểm duyệt</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Chờ PM duyệt</span><span class="stat-icon blue"><i class="bi bi-eye"></i></span></div><div class="stat-value">${review.length}</div><div class="stat-foot">Đã đánh dấu hoàn thành</div></article>
         <article class="stat-card"><div class="stat-top"><span>Đã hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${done.length}</div><div class="stat-foot">Đã được PM duyệt Done</div></article>
       </div>
       <section class="panel">
-        <div class="panel-header"><div><h2 class="panel-title">Danh sách công việc của bạn</h2><p class="panel-subtitle">Nhấn vào dòng để mở chi tiết, bấm giờ hoặc nộp duyệt</p></div></div>
+        <div class="panel-header flex-wrap gap-2">
+          <div class="board-filter-bar">
+            <button type="button" class="filter-pill ${state.myTasksStatusFilter === "all" ? "active" : ""}" data-mytasks-status="all">Tất cả (${list.length})</button>
+            <button type="button" class="filter-pill ${state.myTasksStatusFilter === "active" ? "active" : ""}" data-mytasks-status="active">Cần làm / Đang làm (${open.length - review.length})</button>
+            <button type="button" class="filter-pill ${review.length > 0 ? "review-alert" : ""} ${state.myTasksStatusFilter === "review" ? "active" : ""}" data-mytasks-status="review">Chờ PM duyệt (${review.length})</button>
+            <button type="button" class="filter-pill ${state.myTasksStatusFilter === "done" ? "active" : ""}" data-mytasks-status="done">Hoàn tất (${done.length})</button>
+          </div>
+          ${projectMap.size > 1 ? `<select class="form-select form-select-sm" id="mytasks-filter-project" style="width:200px">
+            <option value="all" ${state.myTasksProjectFilter === "all" ? "selected" : ""}>Tất cả dự án</option>
+            ${Array.from(projectMap.entries()).map(([pid, label]) => `<option value="${esc(pid)}" ${state.myTasksProjectFilter === pid ? "selected" : ""}>${esc(label)}</option>`).join("")}
+          </select>` : ""}
+        </div>
         <div class="backlog-table-wrap">
           <table class="backlog-table">
-            <thead><tr><th>Công việc</th><th>Mã</th><th>Dự án</th><th>Ưu tiên</th><th>Trạng thái</th><th>Giờ log</th><th>Hạn chót</th></tr></thead>
+            <thead><tr><th>Công việc</th><th>Dự án</th><th>Ưu tiên</th><th>Trạng thái</th><th>Hạn chót</th><th>Thao tác nhanh</th></tr></thead>
             <tbody>
-              ${list.length ? list.map(t => `<tr class="clickable-row" data-open-task="${esc(t.taskId)}">
-                <td><span class="backlog-task-name"><i class="bi bi-check2-square"></i>${esc(t.title)}</span></td>
-                <td>${esc(t.taskCode)}</td>
-                <td>${esc(t.projectName)}</td>
-                <td><span class="priority-label ${esc(t.priority)}">${esc(priorityLabels[t.priority] || t.priority)}</span></td>
-                <td><span class="status-pill ${esc(t.status)}">${esc(statusLabels[t.status] || t.status)}</span></td>
-                <td>${formatMinutes(t.totalLoggedMinutes)}</td>
-                <td class="${t.isOverdue ? "text-danger fw-bold" : ""}">${formatDateShort(t.dueDate)}</td>
-              </tr>`).join("") : `<tr><td colspan="7"><div class="empty-search">Bạn chưa được giao công việc nào.</div></td></tr>`}
+              ${filtered.length ? filtered.map(t => {
+                let actionCell = "";
+                if (t.status === "ToDo" || t.status === "Backlog") {
+                  actionCell = `
+                    ${t.inProgressColumnId ? `<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" data-start-task-col="${esc(t.inProgressColumnId)}" data-task-id="${esc(t.taskId)}" data-rv="${esc(t.rowVersion || "")}">Bắt đầu</button>` : ""}
+                    <button type="button" class="btn btn-sm btn-warning py-0 px-2" data-submit-review="${esc(t.taskId)}" data-rv="${esc(t.rowVersion || "")}"><i class="bi bi-check2-square me-1"></i>Hoàn thành</button>`;
+                } else if (t.status === "InProgress" || t.status === "Blocked") {
+                  actionCell = `<button type="button" class="btn btn-sm btn-warning py-0 px-2" data-submit-review="${esc(t.taskId)}" data-rv="${esc(t.rowVersion || "")}"><i class="bi bi-check2-square me-1"></i>Đánh dấu hoàn thành</button>`;
+                } else if (t.status === "InReview") {
+                  actionCell = `<span class="small text-warning fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Chờ PM duyệt</span>`;
+                } else {
+                  actionCell = `<span class="small text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Đã duyệt</span>`;
+                }
+                return `<tr class="clickable-row" data-open-task="${esc(t.taskId)}">
+                  <td><span class="backlog-task-name"><i class="bi bi-check2-square"></i><span><strong>${esc(t.taskCode)}</strong> · ${esc(t.title)}</span></span></td>
+                  <td>${esc(t.projectName)}</td>
+                  <td><span class="priority-label ${esc(t.priority)}">${esc(priorityLabels[t.priority] || t.priority)}</span></td>
+                  <td><span class="status-pill ${esc(t.status)}">${esc(statusLabels[t.status] || t.status)}</span></td>
+                  <td class="${t.isOverdue ? "text-danger fw-bold" : ""}">${formatDateShort(t.dueDate)}</td>
+                  <td>
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                      ${actionCell}
+                      <button type="button" class="btn btn-sm btn-light py-0 px-2" data-jump-board-task="${esc(t.taskId)}" data-jump-ws="${esc(t.workspaceId)}" data-jump-prj="${esc(t.projectId)}" title="Xem trên Bảng công việc"><i class="bi bi-kanban"></i></button>
+                    </div>
+                  </td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="6"><div class="empty-search">Không có công việc nào phù hợp bộ lọc.</div></td></tr>`}
             </tbody>
           </table>
         </div>
@@ -1133,23 +1354,24 @@
 
     const velSprints = vel?.sprints || [];
     const maxPts = Math.max(1, ...velSprints.map(s => Math.max(s.committedPoints || 0, s.completedPoints || 0)));
+    const hasSprintReports = !!(bd || velSprints.length);
 
     return `${pageHeading(
       esc(prj.name.toUpperCase()),
-      "Báo cáo Agile & Timesheet",
-      "Burn-down Chart, Team Velocity, phân bổ tải thành viên và đối chiếu Estimate vs Actual.",
+      "Báo cáo dự án",
+      "Tổng hợp tiến độ hoàn thành, phân bổ công việc theo thành viên và chất lượng kiểm duyệt.",
       isPmOrAbove()
         ? `<button class="btn btn-light" data-export-report="csv"><i class="bi bi-filetype-csv me-1"></i>Xuất CSV</button><button class="btn btn-primary" data-export-report="xlsx"><i class="bi bi-file-earmark-excel me-1"></i>Xuất Excel (.xlsx)</button>`
         : ""
     )}
     <div class="stats-grid">
-      <article class="stat-card"><div class="stat-top"><span>Velocity trung bình</span><span class="stat-icon violet"><i class="bi bi-lightning-charge"></i></span></div><div class="stat-value">${vel?.averageCompletedPoints || 0} <span class="stat-change">điểm/sprint</span></div><div class="stat-foot">Dựa trên các Sprint đã đóng</div></article>
       <article class="stat-card"><div class="stat-top"><span>Tỷ lệ hoàn tất</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${pct}%</div><div class="stat-foot">${ov?.doneTasks || 0}/${ov?.totalTasks || 0} công việc Done</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Tổng giờ thực tế</span><span class="stat-icon blue"><i class="bi bi-stopwatch"></i></span></div><div class="stat-value">${ts?.totalLoggedHours || 0}g</div><div class="stat-foot">Ước lượng: ${ts?.totalEstimateHours || 0}g</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Tỷ lệ từ chối duyệt</span><span class="stat-icon orange"><i class="bi bi-arrow-counterclockwise"></i></span></div><div class="stat-value">${ov?.rejectionRatePercent || 0}%</div><div class="stat-foot">${ov?.rejectedReviews || 0} lần Reject / ${ov?.totalReviews || 0} lượt duyệt</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Đang chờ PM duyệt</span><span class="stat-icon orange"><i class="bi bi-eye"></i></span></div><div class="stat-value">${ov?.inReviewTasks || 0}</div><div class="stat-foot">Trên cột Chờ duyệt</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Công việc quá hạn</span><span class="stat-icon violet"><i class="bi bi-alarm"></i></span></div><div class="stat-value">${ov?.overdueTasks || 0}</div><div class="stat-foot">Cần ưu tiên xử lý</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Tỷ lệ từ chối duyệt</span><span class="stat-icon blue"><i class="bi bi-arrow-counterclockwise"></i></span></div><div class="stat-value">${ov?.rejectionRatePercent || 0}%</div><div class="stat-foot">${ov?.rejectedReviews || 0} từ chối / ${ov?.totalReviews || 0} lượt duyệt</div></article>
     </div>
 
-    <div class="report-grid mb-3">
+    ${hasSprintReports ? `<div class="report-grid mb-3">
       <section class="panel">
         <div class="panel-header"><div><h2 class="panel-title">Sprint Burn-down Chart</h2><p class="panel-subtitle">${bd ? esc(bd.sprintName) : "Chưa có dữ liệu"}</p></div></div>
         <div class="p-3">${renderBurndownSvg(bd)}</div>
@@ -1169,46 +1391,43 @@
             : `<div class="p-4 text-center text-muted small">Chưa có Sprint nào.</div>`}
         </div>
       </section>
-    </div>
+    </div>` : ""}
 
-    <div class="report-grid">
-      <section class="panel">
-        <div class="panel-header"><div><h2 class="panel-title">Phân bổ khối lượng (Workload)</h2><p class="panel-subtitle">Chưa phân công: ${wl?.unassignedTasks || 0} việc</p></div></div>
-        <div class="backlog-table-wrap">
-          <table class="backlog-table">
-            <thead><tr><th>Thành viên</th><th>Vai trò</th><th>Giao / Xong</th><th>Điểm</th><th>Ước lượng</th><th>Thực tế</th></tr></thead>
-            <tbody>
-              ${(wl?.members || []).map(m => `<tr>
-                <td><strong>${esc(m.user.fullName)}</strong></td>
-                <td>${esc(roleLabels[m.role] || m.role)}</td>
-                <td>${m.assignedTasks} / <strong class="text-success">${m.doneTasks}</strong></td>
-                <td>${m.assignedStoryPoints}</td>
-                <td>${m.estimateHours}g</td>
-                <td><strong>${m.loggedHours}g</strong></td>
-              </tr>`).join("")}
-            </tbody>
-          </table>
-        </div>
-      </section>
+    <section class="panel mb-3">
+      <div class="panel-header"><div><h2 class="panel-title">Phân bổ công việc theo thành viên</h2><p class="panel-subtitle">Chưa phân công: ${wl?.unassignedTasks || 0} việc</p></div></div>
+      <div class="backlog-table-wrap">
+        <table class="backlog-table">
+          <thead><tr><th>Thành viên</th><th>Vai trò</th><th>Được giao</th><th>Chờ duyệt</th><th>Hoàn tất (Done)</th><th>Quá hạn</th></tr></thead>
+          <tbody>
+            ${(wl?.members || []).map(m => `<tr>
+              <td><strong>${esc(m.user.fullName)}</strong></td>
+              <td>${esc(roleLabels[m.role] || m.role)}</td>
+              <td>${m.assignedTasks}</td>
+              <td><span class="${m.inReviewTasks > 0 ? "text-warning fw-bold" : ""}">${m.inReviewTasks}</span></td>
+              <td><strong class="text-success">${m.doneTasks}</strong></td>
+              <td><span class="${m.overdueTasks > 0 ? "text-danger fw-bold" : ""}">${m.overdueTasks}</span></td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-      <section class="panel">
-        <div class="panel-header"><div><h2 class="panel-title">Timesheet: Estimate vs Actual</h2><p class="panel-subtitle">Cảnh báo công việc vượt giờ ước lượng</p></div></div>
-        <div class="backlog-table-wrap">
-          <table class="backlog-table">
-            <thead><tr><th>Mã</th><th>Công việc</th><th>Ước lượng</th><th>Thực tế</th><th>Chênh lệch</th></tr></thead>
-            <tbody>
-              ${(ts?.estimateVsActual || []).slice(0, 10).map(item => `<tr class="clickable-row" data-open-task="${esc(item.taskId)}">
-                <td>${esc(item.taskCode)}</td>
-                <td class="text-truncate" style="max-width:190px">${esc(item.title)}</td>
-                <td>${item.estimateHours}g</td>
-                <td><strong>${item.loggedHours}g</strong></td>
-                <td class="${item.isOverEstimate ? "text-danger fw-bold" : "text-success"}">${item.varianceHours > 0 ? `+${item.varianceHours}g` : `${item.varianceHours}g`}</td>
-              </tr>`).join("")}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>`;
+    ${(ts?.totalLoggedHours || 0) > 0 ? `<details class="advanced-details">
+      <summary>Mở rộng: Timesheet &amp; Giờ làm thực tế (${ts.totalLoggedHours}g)</summary>
+      <div class="advanced-details-body backlog-table-wrap">
+        <table class="backlog-table">
+          <thead><tr><th>Mã</th><th>Công việc</th><th>Ước lượng</th><th>Thực tế</th></tr></thead>
+          <tbody>
+            ${(ts?.estimateVsActual || []).slice(0, 10).map(item => `<tr class="clickable-row" data-open-task="${esc(item.taskId)}">
+              <td>${esc(item.taskCode)}</td>
+              <td class="text-truncate" style="max-width:240px">${esc(item.title)}</td>
+              <td>${item.estimateHours}g</td>
+              <td><strong>${item.loggedHours}g</strong></td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </details>` : ""}`;
   }
 
   function renderSettings() {
@@ -1456,6 +1675,16 @@
     document.querySelectorAll(".side-nav .nav-link").forEach(link => {
       link.classList.toggle("active", link.dataset.view === state.activeView);
     });
+    if (state.activeView === "board" && state.highlightTaskId) {
+      const targetId = state.highlightTaskId;
+      requestAnimationFrame(() => {
+        const card = document.querySelector(`.task-card[data-task-id="${targetId}"]`);
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      setTimeout(() => {
+        if (state.highlightTaskId === targetId) state.highlightTaskId = null;
+      }, 2800);
+    }
   }
 
   async function setView(view) {
@@ -1473,7 +1702,7 @@
     try {
       state.openTaskId = taskId;
       state.editingTask = false;
-      await rt.joinTask(taskId);
+      rt.joinTask(taskId).catch(() => {});
       await refreshOpenTaskDetail();
       modals.taskDetail.show();
     } catch (err) {
@@ -1484,15 +1713,18 @@
   async function refreshOpenTaskDetail() {
     if (!state.openTaskId) return;
     const taskId = state.openTaskId;
-    const [detailRes, commentsRes, attachRes, logsRes, actRes] = await Promise.all([
+    const [detailRes, commentsRes, attachRes] = await Promise.all([
       api.get(`/tasks/${taskId}`),
       api.get(`/tasks/${taskId}/comments?page=1&pageSize=50`),
-      api.get(`/tasks/${taskId}/attachments`),
+      api.get(`/tasks/${taskId}/attachments`)
+    ]);
+    const [logsRes, actRes] = await Promise.all([
       api.get(`/tasks/${taskId}/time-logs`),
       api.get(`/tasks/${taskId}/activities?page=1&pageSize=20`)
     ]);
     const pid = detailRes.data.projectId;
-    if (pid) {
+    const needsProjectMeta = pid && (pid !== state.activeProjectId || !state.projectMembers.length || !state.projectTasks.length);
+    if (needsProjectMeta) {
       const [tasksRes, labelsRes, membersRes] = await Promise.all([
         api.get(`/projects/${pid}/tasks?page=1&pageSize=100`).catch(() => ({ data: [] })),
         api.get(`/projects/${pid}/labels`).catch(() => ({ data: [] })),
@@ -1516,32 +1748,37 @@
     const d = state.openTaskDetail;
     if (!d) return;
     const t = d.task;
-    const archived = isProjectArchived();
-    const canEdit = isMemberOrAbove() && !archived && !t.isLocked;
-    const canReview = isPmOrAbove() && !archived && !t.isLocked;
+    const taskProject = state.projects.find(p => p.id === t.projectId);
+    const archived = taskProject ? taskProject.status === "Archived" : isProjectArchived();
+    const taskRole = t.currentUserRole || currentProjectRole();
+    const isTaskPm = taskRole === "ProjectManager";
+    const isTaskMemberOrAbove = taskRole === "ProjectManager" || taskRole === "TeamMember";
+    const canEdit = isTaskMemberOrAbove && !archived && !t.isLocked;
+    const canReview = isTaskPm && !archived && !t.isLocked;
 
     let reviewBar = "";
     if (t.isLocked) {
-      reviewBar = `<div class="alert alert-secondary py-2 px-3 small mb-3"><i class="bi bi-lock-fill me-1"></i>Công việc đã hoàn tất trong Sprint đã đóng và bị khóa chỉnh sửa (BR-06).</div>`;
+      reviewBar = `<div class="alert alert-secondary py-2 px-3 small mb-3"><i class="bi bi-lock-fill me-1"></i>Công việc đã hoàn tất trong Sprint đã đóng và bị khóa chỉnh sửa.</div>`;
     } else if (t.status === "InReview") {
       reviewBar = canReview
         ? `<div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3">
-            <span class="small"><strong>Đang chờ PM kiểm duyệt (In Review)</strong></span>
+            <span class="small"><strong>Thành viên đã đánh dấu hoàn thành — Chờ PM kiểm duyệt nội dung</strong></span>
             <div class="d-flex gap-2">
               <button type="button" class="btn btn-sm btn-success" data-approve-task="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-check2-circle me-1"></i>Duyệt hoàn thành (Done)</button>
-              <button type="button" class="btn btn-sm btn-danger" data-open-reject="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-x-circle me-1"></i>Từ chối (Reject)</button>
+              <button type="button" class="btn btn-sm btn-danger" data-open-reject="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-x-circle me-1"></i>Từ chối (Yêu cầu sửa lại)</button>
             </div>
           </div>`
-        : `<div class="alert alert-warning py-2 px-3 small mb-3"><i class="bi bi-hourglass-split me-1"></i>Công việc đang ở trạng thái <strong>In Review</strong>, chờ Project Manager duyệt.</div>`;
-    } else if (t.status === "Done" && canReview) {
-      reviewBar = `<div class="alert alert-success d-flex align-items-center justify-content-between py-2 px-3 mb-3">
-        <span class="small"><i class="bi bi-check-circle-fill me-1"></i>Đã được duyệt bởi <strong>${esc(t.reviewedBy?.fullName || "PM")}</strong> (${formatDateTime(t.completedAt)}).</span>
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-reopen-task="${esc(t.id)}" data-rv="${esc(t.rowVersion)}">Mở lại (Reopen)</button>
-      </div>`;
-    } else if (canEdit && t.status !== "Done" && t.status !== "Cancelled") {
+        : `<div class="alert alert-warning py-2 px-3 small mb-3"><i class="bi bi-hourglass-split me-1"></i>Bạn đã đánh dấu hoàn thành — đang chờ <strong>Project Manager</strong> kiểm duyệt nội dung để chuyển sang <strong>Done</strong>.</div>`;
+    } else if (t.status === "Done") {
+      reviewBar = canReview
+        ? `<div class="alert alert-success d-flex align-items-center justify-content-between py-2 px-3 mb-3">
+            <span class="small"><i class="bi bi-check-circle-fill me-1"></i>Đã được duyệt bởi <strong>${esc(t.reviewedBy?.fullName || "PM")}</strong> (${formatDateTime(t.completedAt)}).</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-reopen-task="${esc(t.id)}" data-rv="${esc(t.rowVersion)}">Mở lại (Reopen)</button>
+          </div>`
+        : `<div class="alert alert-success py-2 px-3 small mb-3"><i class="bi bi-check-circle-fill me-1"></i>Công việc đã được <strong>${esc(t.reviewedBy?.fullName || "PM")}</strong> duyệt hoàn thành (Done).</div>`;
+    } else if (canEdit && t.status !== "Cancelled") {
       reviewBar = `<div class="d-flex flex-wrap gap-2 mb-3">
-        <button type="button" class="btn btn-sm btn-warning" data-submit-review="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-send me-1"></i>Nộp kiểm duyệt (In Review)</button>
-        <button type="button" class="btn btn-sm btn-outline-primary" data-start-timer="${esc(t.id)}"><i class="bi bi-stopwatch me-1"></i>Bấm giờ Work Timer</button>
+        <button type="button" class="btn btn-sm btn-warning" data-submit-review="${esc(t.id)}" data-rv="${esc(t.rowVersion)}"><i class="bi bi-check2-square me-1"></i>Đánh dấu hoàn thành (Gửi PM duyệt)</button>
       </div>`;
     }
 
@@ -1554,7 +1791,7 @@
     const editFormHtml = `
       <form id="task-edit-form" data-task-id="${esc(t.id)}" data-rv="${esc(t.rowVersion)}" class="detail-section border-primary">
         <div class="d-flex justify-content-between align-items-center mb-2">
-          <h6 class="mb-0 text-primary"><i class="bi bi-pencil-square me-1"></i>Chỉnh sửa công việc (RowVersion BR-08)</h6>
+          <h6 class="mb-0 text-primary"><i class="bi bi-pencil-square me-1"></i>Chỉnh sửa công việc</h6>
           <button type="button" class="btn btn-sm btn-light" id="btn-cancel-edit-task">Hủy</button>
         </div>
         <div class="mb-2">
@@ -1566,7 +1803,7 @@
           <textarea class="form-control form-control-sm" id="edit-task-desc" rows="3">${esc(t.description || "")}</textarea>
         </div>
         <div class="row g-2 mb-2">
-          <div class="col-4">
+          <div class="col-6">
             <label class="form-label">Loại</label>
             <select class="form-select form-select-sm" id="edit-task-type">
               <option value="Task" ${t.taskType === "Task" ? "selected" : ""}>Task</option>
@@ -1574,7 +1811,7 @@
               <option value="Bug" ${t.taskType === "Bug" ? "selected" : ""}>Bug</option>
             </select>
           </div>
-          <div class="col-4">
+          <div class="col-6">
             <label class="form-label">Ưu tiên</label>
             <select class="form-select form-select-sm" id="edit-task-priority">
               <option value="Low" ${t.priority === "Low" ? "selected" : ""}>Thấp</option>
@@ -1583,18 +1820,19 @@
               <option value="Urgent" ${t.priority === "Urgent" ? "selected" : ""}>Khẩn cấp</option>
             </select>
           </div>
-          <div class="col-4">
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
             <label class="form-label">Người phụ trách</label>
             <select class="form-select form-select-sm" id="edit-task-assignee">
               <option value="">-- Chưa gán --</option>
               ${eligibleAssignees.map(m => `<option value="${esc(m.userId)}" ${t.assignee?.id === m.userId ? "selected" : ""}>${esc(m.fullName)}</option>`).join("")}
             </select>
           </div>
-        </div>
-        <div class="row g-2 mb-2">
-          <div class="col-4"><label class="form-label">Story Points</label><input type="number" min="0" step="0.5" class="form-control form-control-sm" id="edit-task-points" value="${t.storyPoints ?? ""}"></div>
-          <div class="col-4"><label class="form-label">Giờ ước lượng</label><input type="number" min="0" step="0.5" class="form-control form-control-sm" id="edit-task-est" value="${t.estimateHours ?? ""}"></div>
-          <div class="col-4"><label class="form-label">Hạn chót</label><input type="date" class="form-control form-control-sm" id="edit-task-due" value="${dueDateValue}"></div>
+          <div class="col-6">
+            <label class="form-label">Hạn chót</label>
+            <input type="date" class="form-control form-control-sm" id="edit-task-due" value="${dueDateValue}">
+          </div>
         </div>
         <div class="mb-3">
           <label class="form-label">Nhãn (Labels)</label>
@@ -1609,6 +1847,11 @@
         <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-check2 me-1"></i>Lưu thay đổi</button>
       </form>`;
 
+    const advCounts = [];
+    if ((t.dependencies || []).length) advCounts.push(`${t.dependencies.length} phụ thuộc`);
+    if (d.timeLogs.length) advCounts.push(`${formatMinutes(t.totalLoggedMinutes)}`);
+    advCounts.push(`${d.activities.length} lịch sử`);
+
     document.getElementById("task-detail-content").innerHTML = `
       <div class="modal-header border-bottom">
         <div>
@@ -1617,7 +1860,7 @@
         </div>
         <div class="d-flex align-items-center gap-2">
           ${canEdit ? `<button type="button" class="btn btn-sm ${state.editingTask ? "btn-primary" : "btn-outline-primary"}" id="btn-toggle-edit-task" title="Chỉnh sửa thông tin Task"><i class="bi bi-pencil me-1"></i>Sửa</button>` : ""}
-          ${isPmOrAbove() && !archived && !t.isLocked ? `<button type="button" class="btn btn-sm btn-outline-danger" data-delete-task="${esc(t.id)}" title="Xóa mềm công việc"><i class="bi bi-trash"></i></button>` : ""}
+          ${isTaskPm && !archived && !t.isLocked ? `<button type="button" class="btn btn-sm btn-outline-danger" data-delete-task="${esc(t.id)}" title="Xóa mềm công việc"><i class="bi bi-trash"></i></button>` : ""}
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
         </div>
       </div>
@@ -1632,31 +1875,6 @@
                 ${(t.labels || []).map(l => `<span class="task-tag" style="background:${esc(l.colorHex)}18;color:${esc(l.colorHex)}">${esc(l.name)}</span>`).join("") || `<span class="small text-muted">Chưa gắn nhãn</span>`}
               </div>
               <p class="mb-0 small" style="white-space:pre-wrap">${esc(t.description || "Chưa có mô tả chi tiết.")}</p>
-            </div>
-
-            <div class="detail-section">
-              <h6>Phụ thuộc công việc / Dependencies (${(t.dependencies || []).length})</h6>
-              <div class="mb-2">
-                ${(t.dependencies || []).map(dp => `
-                  <div class="d-flex align-items-center justify-content-between py-1 border-bottom small">
-                    <span class="clickable-row" data-open-task="${esc(dp.dependsOnTaskId)}">
-                      <span class="badge bg-secondary-subtle text-secondary me-1">${esc(dp.dependencyType)}</span>
-                      <strong>${esc(dp.dependsOnTaskCode)}</strong> — ${esc(dp.dependsOnTaskTitle)}
-                      <span class="status-pill ${esc(dp.dependsOnTaskStatus)} ms-1">${esc(statusLabels[dp.dependsOnTaskStatus] || dp.dependsOnTaskStatus)}</span>
-                    </span>
-                    ${canEdit ? `<button type="button" class="btn btn-sm text-danger p-0 border-0" data-delete-dep="${esc(dp.id)}" data-task-id="${esc(t.id)}"><i class="bi bi-x"></i></button>` : ""}
-                  </div>`).join("") || `<div class="small text-muted">Chưa có liên kết phụ thuộc.</div>`}
-              </div>
-              ${canEdit && depCandidates.length ? `<form id="dep-add-form" data-task-id="${esc(t.id)}" class="d-flex gap-1 mt-2">
-                <select class="form-select form-select-sm" style="width:125px" id="dep-type-select">
-                  <option value="BlockedBy">Bị chặn bởi</option>
-                  <option value="RelatesTo">Liên quan tới</option>
-                </select>
-                <select class="form-select form-select-sm flex-fill" id="dep-target-select">
-                  ${depCandidates.map(other => `<option value="${esc(other.id)}">${esc(other.taskCode)} — ${esc(other.title)}</option>`).join("")}
-                </select>
-                <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Liên kết</button>
-              </form>` : ""}
             </div>
 
             <div class="detail-section">
@@ -1694,7 +1912,7 @@
               </div>` : ""}
             </div>
 
-            <div class="detail-section">
+            <div class="detail-section mb-0">
               <h6>Thảo luận &amp; @mention (${d.comments.length})</h6>
               <div id="typing-indicator" class="small text-primary mb-1 d-none"></div>
               <div class="mb-2">
@@ -1708,7 +1926,7 @@
                   </div>`).join("") || `<div class="small text-muted">Chưa có bình luận nào.</div>`}
               </div>
               ${!archived ? `<form id="comment-add-form" data-task-id="${esc(t.id)}">
-                <textarea class="form-control form-control-sm mb-2" id="comment-content-input" rows="2" placeholder="Viết bình luận... (hỗ trợ @pm@aligno.vn)" required></textarea>
+                <textarea class="form-control form-control-sm mb-2" id="comment-content-input" rows="2" placeholder="Viết bình luận..." required></textarea>
                 <button type="submit" class="btn btn-sm btn-primary">Gửi bình luận</button>
               </form>` : ""}
             </div>
@@ -1716,54 +1934,83 @@
 
           <div>
             <div class="detail-section">
-              <h6>Thông tin chi tiết</h6>
+              <h6>Thông tin chính</h6>
               <div class="small d-grid gap-2">
                 <div class="d-flex justify-content-between"><span class="text-muted">Phụ trách:</span><strong>${esc(t.assignee?.fullName || "Chưa gán")}</strong></div>
-                <div class="d-flex justify-content-between"><span class="text-muted">Người tạo:</span><span>${esc(t.reporter.fullName)}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Hạn chót:</span><strong>${formatDateShort(t.dueDate)}</strong></div>
                 <div class="d-flex justify-content-between"><span class="text-muted">Ưu tiên:</span><span class="priority-label ${esc(t.priority)}">${esc(priorityLabels[t.priority] || t.priority)}</span></div>
-                <div class="d-flex justify-content-between"><span class="text-muted">Sprint:</span><span>${esc(t.sprintName || "Product Backlog")}</span></div>
-                <div class="d-flex justify-content-between"><span class="text-muted">Story Points:</span><strong>${t.storyPoints ?? "—"}</strong></div>
-                <div class="d-flex justify-content-between"><span class="text-muted">Ước lượng / Đã log:</span><strong>${t.estimateHours ?? 0}g / ${formatMinutes(t.totalLoggedMinutes)}</strong></div>
-                <div class="d-flex justify-content-between"><span class="text-muted">Hạn chót:</span><span>${formatDateTime(t.dueDate)}</span></div>
-                <div class="d-flex justify-content-between"><span class="text-muted">Số lần sửa lại (Reopen):</span><span>${t.reopenCount}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Người tạo:</span><span>${esc(t.reporter.fullName)}</span></div>
+                ${t.reopenCount > 0 ? `<div class="d-flex justify-content-between"><span class="text-muted">Số lần sửa lại:</span><span class="text-warning fw-bold">${t.reopenCount}</span></div>` : ""}
               </div>
             </div>
 
-            <div class="detail-section">
-              <h6>Ghi nhận giờ làm (Time Logs)</h6>
-              <div class="mb-2 small">
-                ${d.timeLogs.map(tl => `
-                  <div class="d-flex justify-content-between py-1 border-bottom">
-                    <div><strong>${esc(tl.user.fullName)}</strong> · ${formatMinutes(tl.durationMinutes)}<div class="text-muted" style="font-size:11px">${esc(tl.workDate)} · ${esc(tl.source)} ${tl.description ? `· ${esc(tl.description)}` : ""}</div></div>
-                    ${!tl.isLocked && tl.user.id === state.user?.id ? `<button type="button" class="btn btn-sm text-danger p-0 border-0" data-delete-timelog="${esc(tl.id)}"><i class="bi bi-x"></i></button>` : ""}
-                  </div>`).join("") || `<div class="text-muted">Chưa có nhật ký thời gian.</div>`}
-              </div>
-              ${canEdit ? `<form id="timelog-add-form" data-task-id="${esc(t.id)}" class="mt-2 d-grid gap-2">
-                <div class="row g-1">
-                  <div class="col-6"><input type="date" class="form-control form-control-sm" id="tl-date" value="${todayStr}" required></div>
-                  <div class="col-6"><input type="number" class="form-control form-control-sm" id="tl-mins" min="1" placeholder="Số phút (VD: 45)" required></div>
-                </div>
-                <input class="form-control form-control-sm" id="tl-desc" placeholder="Ghi chú nội dung đã làm...">
-                <button type="submit" class="btn btn-sm btn-outline-primary">Lưu giờ làm thủ công</button>
-              </form>` : ""}
-            </div>
-
-            <div class="detail-section">
+            ${t.reviews.length ? `<div class="detail-section">
               <h6>Lịch sử kiểm duyệt (${t.reviews.length})</h6>
               ${t.reviews.map(r => `
                 <div class="small py-1 border-bottom">
                   <div><span class="status-pill ${r.decision === "Approved" ? "Done" : (r.decision === "Rejected" ? "Blocked" : "InReview")}">${esc(r.decision)}</span> <strong>${esc(r.reviewer?.fullName || "Chờ PM")}</strong></div>
                   ${r.reviewNote ? `<div class="text-muted mt-1">${esc(r.reviewNote)}</div>` : ""}
                   <div class="text-muted" style="font-size:11px">Nộp bởi ${esc(r.submittedBy.fullName)} · ${formatDateTime(r.submittedAt)}</div>
-                </div>`).join("") || `<div class="small text-muted">Chưa có lượt kiểm duyệt nào.</div>`}
-            </div>
+                </div>`).join("")}
+            </div>` : ""}
 
-            <div class="detail-section mb-0">
-              <h6>Lịch sử hoạt động (${d.activities.length})</h6>
-              <div style="max-height:170px;overflow-y:auto">
-                ${d.activities.map(a => `<div class="small py-1 border-bottom"><strong>${esc(a.actor?.fullName || "Hệ thống")}</strong> ${esc(formatActivityLabel(a.actionType))}<div class="text-muted" style="font-size:11px">${formatDateTime(a.createdAt)}</div></div>`).join("")}
+            <details class="advanced-details">
+              <summary>Mở rộng <span class="text-muted fw-normal">(${esc(advCounts.join(" · "))})</span></summary>
+              <div class="advanced-details-body">
+                <div class="detail-section mb-2">
+                  <h6>Phụ thuộc công việc (${(t.dependencies || []).length})</h6>
+                  <div class="mb-2">
+                    ${(t.dependencies || []).map(dp => `
+                      <div class="d-flex align-items-center justify-content-between py-1 border-bottom small">
+                        <span class="clickable-row" data-open-task="${esc(dp.dependsOnTaskId)}">
+                          <span class="badge bg-secondary-subtle text-secondary me-1">${esc(dp.dependencyType)}</span>
+                          <strong>${esc(dp.dependsOnTaskCode)}</strong> — ${esc(dp.dependsOnTaskTitle)}
+                        </span>
+                        ${canEdit ? `<button type="button" class="btn btn-sm text-danger p-0 border-0" data-delete-dep="${esc(dp.id)}" data-task-id="${esc(t.id)}"><i class="bi bi-x"></i></button>` : ""}
+                      </div>`).join("") || `<div class="small text-muted">Chưa có liên kết phụ thuộc.</div>`}
+                  </div>
+                  ${canEdit && depCandidates.length ? `<form id="dep-add-form" data-task-id="${esc(t.id)}" class="d-flex gap-1 mt-2">
+                    <select class="form-select form-select-sm" style="width:115px" id="dep-type-select">
+                      <option value="BlockedBy">Bị chặn bởi</option>
+                      <option value="RelatesTo">Liên quan</option>
+                    </select>
+                    <select class="form-select form-select-sm flex-fill" id="dep-target-select">
+                      ${depCandidates.map(other => `<option value="${esc(other.id)}">${esc(other.taskCode)} — ${esc(other.title)}</option>`).join("")}
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Gắn</button>
+                  </form>` : ""}
+                </div>
+
+                <div class="detail-section mb-2">
+                  <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="mb-0">Giờ làm (${formatMinutes(t.totalLoggedMinutes)})</h6>
+                    ${canEdit && t.status !== "Done" && t.status !== "Cancelled" ? `<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" data-start-timer="${esc(t.id)}"><i class="bi bi-stopwatch me-1"></i>Bấm giờ</button>` : ""}
+                  </div>
+                  <div class="mb-2 small">
+                    ${d.timeLogs.map(tl => `
+                      <div class="d-flex justify-content-between py-1 border-bottom">
+                        <div><strong>${esc(tl.user.fullName)}</strong> · ${formatMinutes(tl.durationMinutes)}<div class="text-muted" style="font-size:11px">${esc(tl.workDate)} · ${esc(tl.source)} ${tl.description ? `· ${esc(tl.description)}` : ""}</div></div>
+                        ${!tl.isLocked && tl.user.id === state.user?.id ? `<button type="button" class="btn btn-sm text-danger p-0 border-0" data-delete-timelog="${esc(tl.id)}"><i class="bi bi-x"></i></button>` : ""}
+                      </div>`).join("") || `<div class="text-muted">Chưa có nhật ký giờ làm.</div>`}
+                  </div>
+                  ${canEdit ? `<form id="timelog-add-form" data-task-id="${esc(t.id)}" class="mt-2 d-grid gap-2">
+                    <div class="row g-1">
+                      <div class="col-6"><input type="date" class="form-control form-control-sm" id="tl-date" value="${todayStr}" required></div>
+                      <div class="col-6"><input type="number" class="form-control form-control-sm" id="tl-mins" min="1" placeholder="Số phút (VD: 45)" required></div>
+                    </div>
+                    <input class="form-control form-control-sm" id="tl-desc" placeholder="Ghi chú nội dung đã làm...">
+                    <button type="submit" class="btn btn-sm btn-outline-primary">Lưu giờ làm</button>
+                  </form>` : ""}
+                </div>
+
+                <div class="detail-section mb-0">
+                  <h6>Lịch sử hoạt động (${d.activities.length})</h6>
+                  <div style="max-height:170px;overflow-y:auto">
+                    ${d.activities.map(a => `<div class="small py-1 border-bottom"><strong>${esc(a.actor?.fullName || "Hệ thống")}</strong> ${esc(formatActivityLabel(a.actionType))}<div class="text-muted" style="font-size:11px">${formatDateTime(a.createdAt)}</div></div>`).join("")}
+                  </div>
+                </div>
               </div>
-            </div>
+            </details>
           </div>
         </div>
       </div>`;
@@ -2009,6 +2256,10 @@
         state.notifications.unreadCount = payload.unreadCount ?? (state.notifications.unreadCount + 1);
         renderNotificationsChrome();
         showToast(payload.notification.title);
+        loadNotifications().then(() => {
+          if (state.workspaces.length === 0) render();
+        });
+        loadMyTasksCount();
       }
     });
 
@@ -2244,7 +2495,7 @@
       if (!state.activeProjectId) return;
       try {
         const due = document.getElementById("task-due").value;
-        const activeSp = state.activeView === "board" ? state.sprints.find(s => s.status === "Active") : null;
+        const activeSp = state.sprints.find(s => s.status === "Active") || null;
         const res = await api.post(`/projects/${state.activeProjectId}/tasks`, {
           title: document.getElementById("task-title").value.trim(),
           description: document.getElementById("task-description").value.trim() || null,
@@ -2254,7 +2505,7 @@
           sprintId: activeSp ? activeSp.id : null,
           storyPoints: null,
           estimateHours: null,
-          dueDate: due ? new Date(`${due}T17:00:00Z`).toISOString() : null
+          dueDate: due ? new Date(`${due}T12:00:00Z`).toISOString() : null
         });
         modals.createTask.hide();
         showToast(`Đã tạo công việc ${res.data.taskCode}.`);
@@ -2273,7 +2524,7 @@
         await api.post(`/tasks/${taskId}/review/reject`, { reviewNote: reason, rowVersion: rv || null });
         modals.reject.hide();
         showToast("Đã từ chối và trả công việc về In Progress.");
-        await loadCurrentViewData();
+        await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
         render();
         if (state.openTaskId === taskId) await refreshOpenTaskDetail();
       } catch (err) { handleError(err); }
@@ -2390,7 +2641,53 @@
         return;
       }
 
-      // Accept / Decline Invitation (UC-10)
+      // Accept / Decline Invitation by ID (Interactive Notifications & Pending Invites)
+      const acceptInvIdBtn = e.target.closest("[data-accept-invite-id]");
+      if (acceptInvIdBtn) {
+        e.stopPropagation();
+        acceptInvIdBtn.disabled = true;
+        try {
+          const res = await api.post(`/invitations/by-id/${encodeURIComponent(acceptInvIdBtn.dataset.acceptInviteId)}/accept`);
+          modals.inviteDecision.hide();
+          modals.workspace.hide();
+          document.getElementById("notif-popover").classList.add("d-none");
+          showToast(`Đã gia nhập "${res.data.workspaceName}"${res.data.projectName ? ` (${res.data.projectName})` : ""} thành công!`);
+          state.activeWorkspaceId = res.data.workspaceId;
+          state.activeProjectId = res.data.projectId || null;
+          state.activeView = "overview";
+          await loadWorkspaces();
+          if (res.data.projectId && state.activeProjectId !== res.data.projectId) {
+            await selectProject(res.data.projectId, false);
+          }
+          render();
+          await loadCurrentViewData();
+          render();
+          await Promise.all([loadNotifications(), loadMyTasksCount()]);
+        } catch (err) {
+          acceptInvIdBtn.disabled = false;
+          handleError(err);
+        }
+        return;
+      }
+
+      const declineInvIdBtn = e.target.closest("[data-decline-invite-id]");
+      if (declineInvIdBtn) {
+        e.stopPropagation();
+        declineInvIdBtn.disabled = true;
+        try {
+          await api.post(`/invitations/by-id/${encodeURIComponent(declineInvIdBtn.dataset.declineInviteId)}/decline`);
+          modals.inviteDecision.hide();
+          showToast("Đã từ chối lời mời.");
+          await loadNotifications();
+          render();
+        } catch (err) {
+          declineInvIdBtn.disabled = false;
+          handleError(err);
+        }
+        return;
+      }
+
+      // Accept / Decline Invitation by Token (UC-10)
       const acceptInvBtn = e.target.closest("[data-accept-invite]");
       if (acceptInvBtn) {
         try {
@@ -2398,15 +2695,20 @@
           state.pendingInviteToken = null;
           state.pendingInviteInfo = null;
           sessionStorage.removeItem("aligno_pending_invite");
+          modals.inviteDecision.hide();
           modals.workspace.hide();
           showToast(`Đã gia nhập Team "${res.data.workspaceName}" thành công!`);
           state.activeWorkspaceId = res.data.workspaceId;
+          state.activeProjectId = res.data.projectId || null;
+          state.activeView = "overview";
           await loadWorkspaces();
-          if (res.data.projectId) {
+          if (res.data.projectId && state.activeProjectId !== res.data.projectId) {
             await selectProject(res.data.projectId, false);
           }
+          render();
           await loadCurrentViewData();
           render();
+          await Promise.all([loadNotifications(), loadMyTasksCount()]);
         } catch (err) { handleError(err); }
         return;
       }
@@ -2418,7 +2720,9 @@
           state.pendingInviteToken = null;
           state.pendingInviteInfo = null;
           sessionStorage.removeItem("aligno_pending_invite");
+          modals.inviteDecision.hide();
           showToast("Đã từ chối lời mời.");
+          await loadNotifications();
           render();
           if (document.getElementById("modal-invite-preview")) {
             document.getElementById("modal-invite-preview").innerHTML = "";
@@ -2501,6 +2805,62 @@
         return;
       }
 
+      // Board & My Tasks Quick Filter Pills
+      if (e.target.closest("#btn-board-filter-review")) {
+        state.boardReviewOnly = !state.boardReviewOnly;
+        render();
+        return;
+      }
+
+      const myTasksStatusBtn = e.target.closest("[data-mytasks-status]");
+      if (myTasksStatusBtn) {
+        state.myTasksStatusFilter = myTasksStatusBtn.dataset.mytasksStatus;
+        render();
+        return;
+      }
+
+      // Quick Start Task (To Do -> In Progress from Board or My Tasks)
+      const startTaskBtn = e.target.closest("[data-start-task-col]");
+      if (startTaskBtn) {
+        e.stopPropagation();
+        try {
+          await api.patch(`/tasks/${startTaskBtn.dataset.taskId}/move`, {
+            targetColumnId: startTaskBtn.dataset.startTaskCol,
+            rowVersion: startTaskBtn.dataset.rv || null
+          });
+          showToast("Đã chuyển công việc sang Đang thực hiện.");
+          await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
+          render();
+        } catch (err) { handleError(err); }
+        return;
+      }
+
+      // Jump directly from My Tasks -> Kanban Board highlighting the task card
+      const jumpBoardBtn = e.target.closest("[data-jump-board-task]");
+      if (jumpBoardBtn) {
+        e.stopPropagation();
+        const targetTaskId = jumpBoardBtn.dataset.jumpBoardTask;
+        const targetWsId = jumpBoardBtn.dataset.jumpWs;
+        const targetPrjId = jumpBoardBtn.dataset.jumpPrj;
+        state.highlightTaskId = targetTaskId;
+        state.boardAssigneeFilter = "all";
+        state.boardReviewOnly = false;
+        try {
+          if (targetWsId && targetWsId !== state.activeWorkspaceId) {
+            state.activeWorkspaceId = targetWsId;
+            const wsSelect = document.getElementById("workspace-select");
+            if (wsSelect) wsSelect.value = targetWsId;
+            document.getElementById("breadcrumb-workspace").textContent = currentWorkspace()?.name || "Aligno";
+            await loadProjects(targetWsId);
+          }
+          if (targetPrjId && targetPrjId !== state.activeProjectId) {
+            await selectProject(targetPrjId, false);
+          }
+          await setView("board");
+        } catch (err) { handleError(err); }
+        return;
+      }
+
       // Quick Review & Timer buttons (stop card click propagation)
       const approveBtn = e.target.closest("[data-approve-task]");
       if (approveBtn) {
@@ -2508,7 +2868,7 @@
         try {
           await api.post(`/tasks/${approveBtn.dataset.approveTask}/review/approve`, { rowVersion: approveBtn.dataset.rv || null });
           showToast("Đã duyệt hoàn thành công việc (Done)!");
-          await loadCurrentViewData();
+          await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
           render();
           if (state.openTaskId === approveBtn.dataset.approveTask) await refreshOpenTaskDetail();
         } catch (err) { handleError(err); }
@@ -2530,8 +2890,8 @@
         e.stopPropagation();
         try {
           await api.post(`/tasks/${submitRevBtn.dataset.submitReview}/submit-review`, { rowVersion: submitRevBtn.dataset.rv || null });
-          showToast("Đã nộp công việc sang Chờ duyệt (In Review)!");
-          await loadCurrentViewData();
+          showToast("Đã đánh dấu hoàn thành — đang chờ PM kiểm duyệt!");
+          await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
           render();
           if (state.openTaskId === submitRevBtn.dataset.submitReview) await refreshOpenTaskDetail();
         } catch (err) { handleError(err); }
@@ -2544,7 +2904,7 @@
         try {
           await api.post(`/tasks/${reopenBtn.dataset.reopenTask}/reopen`, { rowVersion: reopenBtn.dataset.rv || null });
           showToast("Đã mở lại công việc về In Progress.");
-          await loadCurrentViewData();
+          await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
           render();
           if (state.openTaskId === reopenBtn.dataset.reopenTask) await refreshOpenTaskDetail();
         } catch (err) { handleError(err); }
@@ -2826,15 +3186,44 @@
           await api.patch(`/notifications/${notifItem.dataset.notifId}/read`);
           await loadNotifications();
           document.getElementById("notif-popover").classList.add("d-none");
-          if (notifItem.dataset.notifTask) {
+
+          const evType = notifItem.dataset.notifEvent || "";
+          const actionUrl = notifItem.dataset.notifAction || "";
+          if (evType === "Invitation" || actionUrl.startsWith("/invite-id/") || actionUrl.startsWith("/invite/")) {
+            if (actionUrl.startsWith("/invite-id/")) {
+              const invId = actionUrl.replace("/invite-id/", "").trim();
+              const match = (state.myPendingInvitations || []).find(x => x.id === invId);
+              if (match) {
+                openInviteDecisionModal(match, null);
+              } else {
+                showToast("Lời mời này đã được xử lý hoặc hết hạn.");
+              }
+            } else if (actionUrl.startsWith("/invite/")) {
+              const token = actionUrl.replace("/invite/", "").trim();
+              const invRes = await api.get(`/invitations/${encodeURIComponent(token)}`);
+              openInviteDecisionModal(invRes.data, token);
+            } else if ((state.myPendingInvitations || []).length > 0) {
+              openInviteDecisionModal(state.myPendingInvitations[0], null);
+            } else {
+              showToast("Lời mời này đã được xử lý hoặc hết hạn.");
+            }
+          } else if (notifItem.dataset.notifTask) {
             await openTaskDetail(notifItem.dataset.notifTask);
+          } else if (notifItem.dataset.notifProject) {
+            const targetWs = notifItem.dataset.notifWorkspace;
+            if (targetWs && targetWs !== state.activeWorkspaceId) {
+              state.activeWorkspaceId = targetWs;
+              await loadProjects(targetWs);
+            }
+            await selectProject(notifItem.dataset.notifProject, false);
+            await setView("board");
           }
         } catch (err) { handleError(err); }
         return;
       }
 
       const openTaskRow = e.target.closest("[data-open-task]");
-      if (openTaskRow) {
+      if (openTaskRow && !e.target.closest("button, a, select, input")) {
         await openTaskDetail(openTaskRow.dataset.openTask);
         return;
       }
@@ -2847,6 +3236,18 @@
 
     // Delegated Change & Submit events inside dynamic modals / settings
     document.addEventListener("change", async e => {
+      if (e.target.id === "board-filter-assignee") {
+        state.boardAssigneeFilter = e.target.value;
+        render();
+        return;
+      }
+
+      if (e.target.id === "mytasks-filter-project") {
+        state.myTasksProjectFilter = e.target.value;
+        render();
+        return;
+      }
+
       const subCb = e.target.closest("[data-toggle-subtask]");
       if (subCb) {
         try {
@@ -2889,8 +3290,6 @@
         e.preventDefault();
         const taskId = e.target.dataset.taskId;
         const rv = e.target.dataset.rv || null;
-        const pts = document.getElementById("edit-task-points").value;
-        const est = document.getElementById("edit-task-est").value;
         const due = document.getElementById("edit-task-due").value;
         const labelIds = Array.from(document.querySelectorAll(".edit-task-label-cb:checked")).map(cb => cb.value);
         try {
@@ -2900,10 +3299,10 @@
             taskType: document.getElementById("edit-task-type").value,
             priority: document.getElementById("edit-task-priority").value,
             assigneeId: document.getElementById("edit-task-assignee").value || null,
-            storyPoints: pts !== "" ? Number(pts) : null,
-            estimateHours: est !== "" ? Number(est) : null,
+            storyPoints: state.openTaskDetail?.task?.storyPoints ?? null,
+            estimateHours: state.openTaskDetail?.task?.estimateHours ?? null,
             startDate: state.openTaskDetail?.task?.startDate || null,
-            dueDate: due ? new Date(`${due}T17:00:00Z`).toISOString() : null,
+            dueDate: due ? new Date(`${due}T12:00:00Z`).toISOString() : null,
             labelIds,
             rowVersion: rv
           });
@@ -3159,11 +3558,11 @@
           rowVersion: moving.rv || null
         });
         showToast("Đã cập nhật vị trí công việc trên Kanban.");
-        await loadCurrentViewData();
+        await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
         render();
       } catch (err) {
         handleError(err);
-        await loadCurrentViewData();
+        await Promise.all([loadCurrentViewData(), loadMyTasksCount()]);
         render();
       }
     });
@@ -3196,7 +3595,8 @@
     createSprint: bootstrap.Modal.getOrCreateInstance(document.getElementById("sprint-modal")),
     completeSprint: bootstrap.Modal.getOrCreateInstance(document.getElementById("complete-sprint-modal")),
     account: bootstrap.Modal.getOrCreateInstance(document.getElementById("account-modal")),
-    workspace: bootstrap.Modal.getOrCreateInstance(document.getElementById("workspace-modal"))
+    workspace: bootstrap.Modal.getOrCreateInstance(document.getElementById("workspace-modal")),
+    inviteDecision: bootstrap.Modal.getOrCreateInstance(document.getElementById("invite-decision-modal"))
   };
 
   wireRealtimeListeners();

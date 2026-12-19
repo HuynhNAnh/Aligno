@@ -21,6 +21,33 @@ public class InvitationsController : ControllerBase
         _currentUser = currentUser;
     }
 
+    /// <summary>[UC-10 | Auth] Danh sách lời mời đang chờ xử lý gửi tới email của tôi</summary>
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<List<InvitationDto>>>> GetMyPending(CancellationToken ct)
+    {
+        var result = await _invitationService.GetMyPendingInvitationsAsync(_currentUser.RequiredUserId, ct);
+        return Ok(ApiResponse<List<InvitationDto>>.Ok(result));
+    }
+
+    /// <summary>[UC-10 | Auth] Chấp nhận lời mời trực tiếp theo ID (từ thông báo chuông / Onboarding)</summary>
+    [HttpPost("by-id/{invitationId:guid}/accept")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<InvitationDto>>> AcceptById(Guid invitationId, CancellationToken ct)
+    {
+        var result = await _invitationService.AcceptInvitationByIdAsync(_currentUser.RequiredUserId, invitationId, ct);
+        return Ok(ApiResponse<InvitationDto>.Ok(result));
+    }
+
+    /// <summary>[UC-10 | Auth] Từ chối lời mời trực tiếp theo ID (từ thông báo chuông / Onboarding)</summary>
+    [HttpPost("by-id/{invitationId:guid}/decline")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<object>>> DeclineById(Guid invitationId, CancellationToken ct)
+    {
+        await _invitationService.DeclineInvitationByIdAsync(_currentUser.RequiredUserId, invitationId, ct);
+        return Ok(ApiResponse<object>.Ok(new { message = "Đã từ chối lời mời." }));
+    }
+
     /// <summary>[UC-10 | Public] Xem thông tin lời mời trước khi chấp nhận</summary>
     [HttpGet("{token}")]
     [AllowAnonymous]
