@@ -2,7 +2,7 @@ services:
   - type: web
     name: aligno
     runtime: docker
-    branch: HuynhNgAnh
+    branch: main
     plan: free
     region: frankfurt
     healthCheckPath: /api/v1/health
