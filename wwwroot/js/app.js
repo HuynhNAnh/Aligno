@@ -1,19 +1,8 @@
-const initialTasks = [
-  { id: "ALG-24", title: "Hoàn thiện bản phác thảo luồng làm quen", type: "Story", status: "todo", priority: "High", assignee: "Alex Morgan", initials: "AM", avatar: "avatar-a", due: "Hôm nay", tags: ["Thiết kế", "Làm quen"] },
-  { id: "ALG-25", title: "Thiết lập sự kiện phân tích đăng ký", type: "Task", status: "todo", priority: "Medium", assignee: "Jordan Davis", initials: "JD", avatar: "avatar-user", due: "18/03", tags: ["Phân tích"] },
-  { id: "ALG-26", title: "Nghiên cứu trang giá của đối thủ", type: "Task", status: "todo", priority: "Low", assignee: "Sam Rivera", initials: "SR", avatar: "avatar-b", due: "20/03", tags: ["Nghiên cứu"] },
-  { id: "ALG-19", title: "Xây dựng thanh điều hướng tương thích", type: "Story", status: "progress", priority: "Urgent", assignee: "Jordan Davis", initials: "JD", avatar: "avatar-user", due: "Hôm nay", tags: ["Giao diện", "Website"] },
-  { id: "ALG-21", title: "Tạo các thành phần nút dùng chung", type: "Task", status: "progress", priority: "High", assignee: "Taylor Kim", initials: "TK", avatar: "avatar-c", due: "17/03", tags: ["Bộ giao diện"] },
-  { id: "ALG-22", title: "Kết nối dịch vụ xác minh email", type: "Task", status: "progress", priority: "Medium", assignee: "Alex Morgan", initials: "AM", avatar: "avatar-a", due: "19/03", tags: ["Hệ thống"] },
-  { id: "ALG-17", title: "Thiết kế trạng thái trống cho bảng điều khiển", type: "Story", status: "review", priority: "High", assignee: "Sam Rivera", initials: "SR", avatar: "avatar-b", due: "Hôm nay", tags: ["Thiết kế", "Tổng quan"] },
-  { id: "ALG-18", title: "Thêm phím tắt cho chức năng tìm kiếm", type: "Task", status: "review", priority: "Medium", assignee: "Taylor Kim", initials: "TK", avatar: "avatar-c", due: "18/03", tags: ["Sản phẩm"] },
-  { id: "ALG-12", title: "Khởi tạo kho mã nguồn dự án", type: "Task", status: "done", priority: "Medium", assignee: "Jordan Davis", initials: "JD", avatar: "avatar-user", due: "12/03", tags: ["Phát triển"] },
-  { id: "ALG-14", title: "Xác định định hướng thiết kế", type: "Story", status: "done", priority: "High", assignee: "Alex Morgan", initials: "AM", avatar: "avatar-a", due: "14/03", tags: ["Thiết kế"] }
-];
-
-const storageKey = "aligno-demo-tasks-vi";
+const apiBase = "/api/v1";
+const accessTokenKey = "aligno-access-token";
+const refreshTokenKey = "aligno-refresh-token";
 const viewTitles = { overview: "Tổng quan", "my-tasks": "Việc của tôi", board: "Bảng công việc", backlog: "Công việc tồn", reports: "Báo cáo" };
-const columns = [
+let columns = [
   { id: "todo", title: "Cần làm", dot: "todo-dot" },
   { id: "progress", title: "Đang thực hiện", dot: "progress-dot", limit: "ĐANG LÀM 3" },
   { id: "review", title: "Chờ duyệt", dot: "review-dot" },
@@ -21,24 +10,126 @@ const columns = [
 ];
 const priorityLabels = { Low: "Thấp", Medium: "Trung bình", High: "Cao", Urgent: "Khẩn cấp" };
 const typeLabels = { Story: "Câu chuyện", Task: "Công việc" };
-let tasks = loadTasks();
+let tasks = [];
+let currentUser;
+let activeProject;
+let projectMembers = [];
 let activeView = "overview";
 let searchTerm = "";
 let draggedTaskId = null;
 let toast;
 let taskModal;
+let loginModal;
 
-function loadTasks() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(storageKey));
-    return Array.isArray(stored) ? stored : [...initialTasks];
-  } catch {
-    return [...initialTasks];
+async function apiRequest(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set("Content-Type", "application/json");
+
+  const accessToken = sessionStorage.getItem(accessTokenKey);
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+
+  const response = await fetch(`${apiBase}${path}`, { ...options, headers });
+  const body = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const message = body?.message || body?.title || `API request failed (${response.status}).`;
+    throw new Error(message);
+  }
+
+  return body?.data;
+}
+
+function taskDisplayId(task) {
+  return task.taskCode || task.code || task.id;
+}
+
+function columnCategoryToUiStatus(category) {
+  switch (String(category).toLowerCase()) {
+    case "inprogress": return "progress";
+    case "inreview": return "review";
+    case "done": return "done";
+    default: return "todo";
   }
 }
 
-function saveTasks() {
-  localStorage.setItem(storageKey, JSON.stringify(tasks));
+function columnDot(category) {
+  switch (String(category).toLowerCase()) {
+    case "inprogress": return "progress-dot";
+    case "inreview": return "review-dot";
+    case "done": return "done-dot";
+    default: return "todo-dot";
+  }
+}
+
+function mapTask(task, column) {
+  const assigneeName = task.assignee?.fullName || "Chưa phân công";
+  const initials = assigneeName.split(/\s+/).map(part => part[0]).join("").slice(-2).toUpperCase() || "?";
+  return {
+    ...task,
+    code: task.taskCode,
+    type: task.taskType,
+    status: columnCategoryToUiStatus(column?.columnCategory),
+    assignee: assigneeName,
+    assigneeId: task.assignee?.id || null,
+    initials,
+    avatar: "avatar-user",
+    due: task.dueDate ? new Date(task.dueDate).toLocaleDateString("vi-VN") : "Chưa đặt",
+    tags: (task.labels || []).map(label => label.name),
+    rowVersion: task.rowVersion
+  };
+}
+
+async function loadProjectBoard() {
+  const board = await apiRequest(`/projects/${activeProject.id}/board`);
+  columns = board.columns.map(item => ({
+    id: item.column.id,
+    title: item.column.name,
+    dot: columnDot(item.column.columnCategory),
+    category: item.column.columnCategory,
+    limit: item.column.wipLimit ? `ĐANG LÀM ${item.column.wipLimit}` : ""
+  }));
+  tasks = board.columns.flatMap(item => item.tasks.map(task => mapTask(task, item.column)));
+}
+
+async function loadProjectContext() {
+  currentUser = await apiRequest("/users/me");
+  const workspaces = await apiRequest("/workspaces");
+  const workspace = workspaces?.[0];
+  if (!workspace) throw new Error("Tài khoản chưa có workspace.");
+
+  const projects = await apiRequest(`/workspaces/${workspace.id}/projects`);
+  activeProject = projects?.[0];
+  if (!activeProject) throw new Error("Workspace chưa có project.");
+
+  projectMembers = await apiRequest(`/projects/${activeProject.id}/members`) || [];
+  await loadProjectBoard();
+  populateAssignees();
+  updateUserDetails();
+}
+
+function populateAssignees() {
+  const select = document.getElementById("task-assignee");
+  if (!select) return;
+  select.innerHTML = `<option value="">Chưa phân công</option>${projectMembers.map(member =>
+    `<option value="${member.userId}">${escapeHtml(member.fullName)}</option>`).join("")}`;
+}
+
+function updateUserDetails() {
+  if (!currentUser) return;
+  const name = currentUser.fullName || "Người dùng";
+  const initials = name.split(/\s+/).map(part => part[0]).join("").slice(-2).toUpperCase();
+  document.querySelectorAll(".profile-copy strong").forEach(element => { element.textContent = name; });
+  document.querySelectorAll(".top-avatar, .profile-button .avatar").forEach(element => { element.textContent = initials; });
+  document.querySelectorAll(".breadcrumbs span").forEach(element => { element.textContent = activeProject?.name || "Aligno"; });
+}
+
+function showLogin(message = "") {
+  const error = document.getElementById("login-error");
+  if (error) {
+    error.textContent = message;
+    error.classList.toggle("d-none", !message);
+  }
+  loginModal.show();
 }
 
 function escapeHtml(value) {
@@ -49,7 +140,7 @@ function escapeHtml(value) {
 
 function filteredTasks() {
   const query = searchTerm.trim().toLowerCase();
-  return tasks.filter(task => !query || `${task.id} ${task.title} ${task.assignee} ${task.tags.join(" ")}`.toLowerCase().includes(query));
+  return tasks.filter(task => !query || `${taskDisplayId(task)} ${task.title} ${task.assignee} ${task.tags.join(" ")}`.toLowerCase().includes(query));
 }
 
 function getTaskCounts() {
@@ -57,6 +148,10 @@ function getTaskCounts() {
     count[task.status] = (count[task.status] || 0) + 1;
     return count;
   }, {});
+}
+
+function getColumnTaskCount(column) {
+  return tasks.filter(task => task.status === columnCategoryToUiStatus(column.category)).length;
 }
 
 function taskMarkup(task) {
@@ -68,7 +163,7 @@ function taskMarkup(task) {
     return "tag-orange";
   };
   return `<article class="task-card" data-task-id="${escapeHtml(task.id)}" draggable="true">
-    <div class="task-card-top"><span class="task-type"><i class="bi bi-${task.type === "Story" ? "bookmark-star" : "check2-square"}"></i>${escapeHtml(typeLabels[task.type] || task.type)}</span><span class="task-id">${escapeHtml(task.id)}</span></div>
+    <div class="task-card-top"><span class="task-type"><i class="bi bi-${task.type === "Story" ? "bookmark-star" : "check2-square"}"></i>${escapeHtml(typeLabels[task.type] || task.type)}</span><span class="task-id">${escapeHtml(taskDisplayId(task))}</span></div>
     <h3 class="task-title">${escapeHtml(task.title)}</h3>
     <div class="task-tags">${task.tags.map(tag => `<span class="task-tag ${tagClass(tag)}">${escapeHtml(tag)}</span>`).join("")}</div>
     <div class="task-card-footer"><span class="task-due ${task.overdue ? "overdue" : ""}"><i class="bi bi-calendar3"></i>${escapeHtml(task.due)}</span><span class="task-assignee"><span class="avatar ${escapeHtml(task.avatar)}">${escapeHtml(task.initials)}</span>${escapeHtml(task.assignee.split(" ")[0])}</span></div>
@@ -89,7 +184,8 @@ function renderOverview() {
   const total = tasks.length;
   const progress = total ? Math.round(completed / total * 100) : 0;
   const today = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()).toUpperCase();
-  return `${pageHeading(today, "Chào buổi sáng, Jordan <span class='wave'>✦</span>", "Cùng xem hôm nay các dự án của bạn đang tiến triển thế nào.", `<span class="date-pill"><i class="bi bi-calendar3"></i> 16 – 27 tháng 3 <i class="bi bi-chevron-down"></i></span>${createTaskButton()}`)}
+  const userName = escapeHtml(currentUser?.fullName || "bạn");
+  return `${pageHeading(today, `Chào buổi sáng, ${userName} <span class='wave'>✦</span>`, "Cùng xem hôm nay các dự án của bạn đang tiến triển thế nào.", `<span class="date-pill"><i class="bi bi-calendar3"></i> 16 – 27 tháng 3 <i class="bi bi-chevron-down"></i></span>${createTaskButton()}`)}
     <div class="stats-grid">
       <article class="stat-card"><div class="stat-top"><span>Công việc đang mở</span><span class="stat-icon violet"><i class="bi bi-check2-square"></i></span></div><div class="stat-value">${(counts.todo || 0) + (counts.progress || 0) + (counts.review || 0)}<span class="stat-change"><i class="bi bi-arrow-up-right"></i> 12%</span></div><div class="stat-foot">So với sprint trước</div></article>
       <article class="stat-card"><div class="stat-top"><span>Đang thực hiện</span><span class="stat-icon blue"><i class="bi bi-arrow-repeat"></i></span></div><div class="stat-value">${counts.progress || 0}<span class="stat-change">Đúng tiến độ</span></div><div class="stat-foot">Trên tất cả dự án</div></article>
@@ -133,22 +229,23 @@ function renderBoard() {
 
 function renderBacklog() {
   const visible = filteredTasks();
-  const rows = visible.map(task => `<tr><td><span class="backlog-task-name"><i class="bi bi-${task.type === "Story" ? "bookmark-star" : "check2-square"}"></i>${escapeHtml(task.title)}</span></td><td>${escapeHtml(task.id)}</td><td><span class="priority-label ${escapeHtml(task.priority)}">${escapeHtml(priorityLabels[task.priority] || task.priority)}</span></td><td><span class="task-assignee"><span class="avatar ${escapeHtml(task.avatar)}">${escapeHtml(task.initials)}</span>${escapeHtml(task.assignee)}</span></td><td><span class="task-tag ${task.status === "done" ? "tag-green" : task.status === "review" ? "tag-orange" : ""}">${escapeHtml(columns.find(column => column.id === task.status)?.title || "Cần làm")}</span></td><td>${escapeHtml(task.due)}</td></tr>`).join("");
+  const rows = visible.map(task => `<tr><td><span class="backlog-task-name"><i class="bi bi-${task.type === "Story" ? "bookmark-star" : "check2-square"}"></i>${escapeHtml(task.title)}</span></td><td>${escapeHtml(taskDisplayId(task))}</td><td><span class="priority-label ${escapeHtml(task.priority)}">${escapeHtml(priorityLabels[task.priority] || task.priority)}</span></td><td><span class="task-assignee"><span class="avatar ${escapeHtml(task.avatar)}">${escapeHtml(task.initials)}</span>${escapeHtml(task.assignee)}</span></td><td><span class="task-tag ${task.status === "done" ? "tag-green" : task.status === "review" ? "tag-orange" : ""}">${escapeHtml(columns.find(column => columnCategoryToUiStatus(column.category) === task.status)?.title || "Cần làm")}</span></td><td>${escapeHtml(task.due)}</td></tr>`).join("");
   return `${pageHeading("RA MẮT SẢN PHẨM", "Danh sách công việc", "Sắp xếp ý tưởng và chọn việc cần ưu tiên tiếp theo.", `<button class="date-pill"><i class="bi bi-filter"></i> Bộ lọc</button>${createTaskButton()}`)}
     <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Công việc <span class="column-count ms-1">${visible.length}</span></h2><p class="panel-subtitle">Các việc đã được ưu tiên cho những sprint sắp tới</p></div><button class="icon-button" aria-label="Thêm tùy chọn"><i class="bi bi-three-dots"></i></button></div>
       <div class="backlog-table-wrap"><table class="backlog-table"><thead><tr><th>Công việc</th><th>Mã</th><th>Ưu tiên</th><th>Người phụ trách</th><th>Trạng thái</th><th>Hạn hoàn thành</th></tr></thead><tbody>${rows || `<tr><td colspan="6"><div class="empty-search">Không tìm thấy công việc phù hợp.</div></td></tr>`}</tbody></table></div></section>`;
 }
 
 function renderMyTasks() {
-  const visible = filteredTasks().filter(task => task.assignee === "Jordan Davis" && task.status !== "done");
+  const currentUserName = currentUser?.fullName || "";
+  const visible = filteredTasks().filter(task => task.assignee === currentUserName && task.status !== "done");
   return `${pageHeading("KHÔNG GIAN CỦA BẠN", "Việc của tôi", "Tập trung vào những việc đang cần bạn xử lý.", `<button class="filter-select btn btn-light"><i class="bi bi-filter me-1"></i> Việc chưa hoàn tất</button>${createTaskButton()}`)}
     <div class="stats-grid">
       <article class="stat-card"><div class="stat-top"><span>Được giao cho bạn</span><span class="stat-icon violet"><i class="bi bi-person-check"></i></span></div><div class="stat-value">${visible.length}</div><div class="stat-foot">Việc đang mở trong các dự án</div></article>
       <article class="stat-card"><div class="stat-top"><span>Đến hạn hôm nay</span><span class="stat-icon orange"><i class="bi bi-alarm"></i></span></div><div class="stat-value">${visible.filter(task => task.due === "Hôm nay").length}</div><div class="stat-foot">Tiếp tục giữ nhịp làm việc</div></article>
       <article class="stat-card"><div class="stat-top"><span>Chờ duyệt</span><span class="stat-icon blue"><i class="bi bi-eye"></i></span></div><div class="stat-value">${visible.filter(task => task.status === "review").length}</div><div class="stat-foot">Đã gửi để quản lý phê duyệt</div></article>
-      <article class="stat-card"><div class="stat-top"><span>Hoàn tất sprint này</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${tasks.filter(task => task.assignee === "Jordan Davis" && task.status === "done").length}</div><div class="stat-foot">Bạn đang làm rất tốt</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Hoàn tất sprint này</span><span class="stat-icon green"><i class="bi bi-check2-circle"></i></span></div><div class="stat-value">${tasks.filter(task => task.assignee === currentUserName && task.status === "done").length}</div><div class="stat-foot">Bạn đang làm rất tốt</div></article>
     </div>
-    <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Công việc đang mở</h2><p class="panel-subtitle">Các việc được giao cho Jordan Davis</p></div><button class="icon-button" aria-label="Thêm tùy chọn"><i class="bi bi-three-dots"></i></button></div><div class="backlog-table-wrap"><table class="backlog-table"><thead><tr><th>Công việc</th><th>Mã</th><th>Ưu tiên</th><th>Dự án</th><th>Trạng thái</th><th>Hạn hoàn thành</th></tr></thead><tbody>${visible.map(task => `<tr><td><span class="backlog-task-name"><i class="bi bi-check2-square"></i>${escapeHtml(task.title)}</span></td><td>${escapeHtml(task.id)}</td><td><span class="priority-label ${escapeHtml(task.priority)}">${escapeHtml(priorityLabels[task.priority] || task.priority)}</span></td><td>Ra mắt sản phẩm</td><td><span class="task-tag ${task.status === "review" ? "tag-orange" : task.status === "progress" ? "tag-blue" : ""}">${escapeHtml(columns.find(column => column.id === task.status)?.title || "Cần làm")}</span></td><td>${escapeHtml(task.due)}</td></tr>`).join("") || `<tr><td colspan="6"><div class="empty-search">Bạn đã xử lý hết việc rồi. Hãy tận hưởng chút thời gian nghỉ nhé!</div></td></tr>`}</tbody></table></div></section>`;
+    <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Công việc đang mở</h2><p class="panel-subtitle">Các việc được giao cho ${escapeHtml(currentUserName)}</p></div><button class="icon-button" aria-label="Thêm tùy chọn"><i class="bi bi-three-dots"></i></button></div><div class="backlog-table-wrap"><table class="backlog-table"><thead><tr><th>Công việc</th><th>Mã</th><th>Ưu tiên</th><th>Dự án</th><th>Trạng thái</th><th>Hạn hoàn thành</th></tr></thead><tbody>${visible.map(task => `<tr><td><span class="backlog-task-name"><i class="bi bi-check2-square"></i>${escapeHtml(task.title)}</span></td><td>${escapeHtml(taskDisplayId(task))}</td><td><span class="priority-label ${escapeHtml(task.priority)}">${escapeHtml(priorityLabels[task.priority] || task.priority)}</span></td><td>${escapeHtml(activeProject?.name || "Aligno")}</td><td><span class="task-tag ${task.status === "review" ? "tag-orange" : task.status === "progress" ? "tag-blue" : ""}">${escapeHtml(columns.find(column => columnCategoryToUiStatus(column.category) === task.status)?.title || "Cần làm")}</span></td><td>${escapeHtml(task.due)}</td></tr>`).join("") || `<tr><td colspan="6"><div class="empty-search">Bạn đã xử lý hết việc rồi. Hãy tận hưởng chút thời gian nghỉ nhé!</div></td></tr>`}</tbody></table></div></section>`;
 }
 
 function renderReports() {
@@ -165,7 +262,7 @@ function renderReports() {
     <div class="report-grid">
       <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Biểu đồ burndown sprint</h2><p class="panel-subtitle">Điểm công việc còn lại · Sprint 04</p></div><button class="icon-button" aria-label="Tùy chọn biểu đồ"><i class="bi bi-three-dots"></i></button></div><div class="report-chart"><div class="report-bars">${values.map((height, index) => `<div class="report-bar-group"><span class="report-bar primary" style="height:${height}%"></span><span class="report-bar" style="height:${Math.max(10, 100 - index * 6)}%"></span></div>`).join("")}</div><div class="report-labels"><span>10/03</span><span>13/03</span><span>16/03</span><span>19/03</span><span>22/03</span></div></div></section>
       <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Khối lượng công việc</h2><p class="panel-subtitle">Số việc theo trạng thái hiện tại</p></div></div>
-        ${columns.map(column => `<div class="report-stat"><span><i class="column-dot ${column.dot} d-inline-block me-2"></i>${column.title}</span><strong>${counts[column.id] || 0} việc</strong></div>`).join("")}
+        ${columns.map(column => `<div class="report-stat"><span><i class="column-dot ${column.dot} d-inline-block me-2"></i>${column.title}</span><strong>${getColumnTaskCount(column)} việc</strong></div>`).join("")}
         <div class="report-stat"><span>Năng lực nhóm đã sử dụng</span><strong>78%</strong></div>
       </section>
     </div>`;
@@ -174,7 +271,7 @@ function renderReports() {
 function renderBoardTasks() {
   const visible = filteredTasks();
   columns.forEach(column => {
-    const columnTasks = visible.filter(task => task.status === column.id);
+    const columnTasks = visible.filter(task => task.status === columnCategoryToUiStatus(column.category));
     const list = document.querySelector(`[data-task-list="${column.id}"]`);
     const count = document.querySelector(`[data-count="${column.id}"]`);
     if (list) list.innerHTML = columnTasks.map(taskMarkup).join("") || `<div class="task-empty">Chưa có công việc</div>`;
@@ -187,7 +284,7 @@ function render() {
   document.getElementById("view-content").innerHTML = renderers[activeView]();
   document.getElementById("breadcrumb-current").textContent = viewTitles[activeView];
   document.querySelectorAll(".side-nav .nav-link").forEach(link => link.classList.toggle("active", link.dataset.view === activeView));
-  document.getElementById("my-task-count").textContent = tasks.filter(task => task.assignee === "Jordan Davis" && task.status !== "done").length;
+  document.getElementById("my-task-count").textContent = tasks.filter(task => task.assignee === currentUser?.fullName && task.status !== "done").length;
   if (activeView === "board") renderBoardTasks();
 }
 
@@ -222,22 +319,34 @@ document.getElementById("global-search").addEventListener("input", event => {
   if (["board", "backlog", "my-tasks"].includes(activeView)) render();
 });
 
-document.getElementById("task-form").addEventListener("submit", event => {
+document.getElementById("task-form").addEventListener("submit", async event => {
   event.preventDefault();
   const title = document.getElementById("task-title").value.trim();
   if (!title) return;
-  const assignee = document.getElementById("task-assignee").value;
-  const names = {
-    "Jordan Davis": ["JD", "avatar-user"], "Alex Morgan": ["AM", "avatar-a"],
-    "Sam Rivera": ["SR", "avatar-b"], "Taylor Kim": ["TK", "avatar-c"]
-  };
-  const [initials, avatar] = names[assignee];
-  const nextId = `ALG-${Math.max(0, ...tasks.map(task => Number(task.id.replace("ALG-", "")) || 0)) + 1}`;
-  tasks.unshift({ id: nextId, title, type: "Task", status: "todo", priority: document.getElementById("task-priority").value, assignee, initials, avatar, due: "24/03", tags: ["Sản phẩm"] });
-  saveTasks();
-  taskModal.hide();
-  render();
-  showToast(`Đã tạo ${nextId} và thêm vào Cần làm.`);
+  const submitButton = event.submitter;
+  submitButton.disabled = true;
+  try {
+    const firstColumn = columns[0];
+    const task = await apiRequest(`/projects/${activeProject.id}/tasks`, {
+      method: "POST",
+      body: JSON.stringify({
+        title,
+        taskType: "Task",
+        priority: document.getElementById("task-priority").value,
+        sprintId: activeProject.activeSprint?.id || null,
+        columnId: firstColumn?.id || null,
+        assigneeId: document.getElementById("task-assignee").value || null
+      })
+    });
+    await loadProjectBoard();
+    taskModal.hide();
+    render();
+    showToast(`Đã tạo ${taskDisplayId(task)} và thêm vào ${firstColumn?.title || "Cần làm"}.`);
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    submitButton.disabled = false;
+  }
 });
 
 document.addEventListener("dragstart", event => {
@@ -262,20 +371,31 @@ document.addEventListener("dragleave", event => {
   const column = event.target.closest(".board-column");
   if (column && !column.contains(event.relatedTarget)) column.classList.remove("drag-over");
 });
-document.addEventListener("drop", event => {
+document.addEventListener("drop", async event => {
   const column = event.target.closest(".board-column");
   if (!column || !draggedTaskId) return;
   event.preventDefault();
-  const targetStatus = column.dataset.status;
+  const targetColumn = columns.find(item => item.id === column.dataset.status);
   const task = tasks.find(item => item.id === draggedTaskId);
-  if (!task) return;
+  if (!task || !targetColumn) return;
+  const targetStatus = columnCategoryToUiStatus(targetColumn.category);
   if (targetStatus === "done" && task.status !== "review") {
     showToast("Hãy chuyển công việc sang Chờ duyệt trước khi xác nhận Hoàn tất.");
   } else {
-    task.status = targetStatus;
-    saveTasks();
-    render();
-    showToast(`Đã chuyển ${task.id} sang ${columns.find(item => item.id === targetStatus).title}.`);
+    try {
+      await apiRequest(`/tasks/${task.id}/move`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          targetColumnId: targetColumn.id,
+          rowVersion: task.rowVersion
+        })
+      });
+      await loadProjectBoard();
+      render();
+      showToast(`Đã chuyển ${taskDisplayId(task)} sang ${targetColumn.title}.`);
+    } catch (error) {
+      showToast(error.message);
+    }
   }
   draggedTaskId = null;
 });
@@ -298,4 +418,48 @@ document.addEventListener("keydown", event => {
 document.getElementById("current-year").textContent = new Date().getFullYear();
 toast = bootstrap.Toast.getOrCreateInstance(document.getElementById("app-toast"), { delay: 3200 });
 taskModal = bootstrap.Modal.getOrCreateInstance(document.getElementById("task-modal"));
-render();
+loginModal = bootstrap.Modal.getOrCreateInstance(document.getElementById("login-modal"), { backdrop: "static", keyboard: false });
+
+document.getElementById("login-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const submitButton = event.submitter;
+  submitButton.disabled = true;
+  try {
+    const response = await apiRequest("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        email: document.getElementById("login-email").value.trim(),
+        password: document.getElementById("login-password").value
+      })
+    });
+    sessionStorage.setItem(accessTokenKey, response.accessToken);
+    sessionStorage.setItem(refreshTokenKey, response.refreshToken);
+    await loadProjectContext();
+    loginModal.hide();
+    render();
+    showToast(`Xin chào ${currentUser.fullName}.`);
+  } catch (error) {
+    showLogin(error.message);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+async function initializeApp() {
+  render();
+  if (!sessionStorage.getItem(accessTokenKey)) {
+    showLogin();
+    return;
+  }
+
+  try {
+    await loadProjectContext();
+    render();
+  } catch (error) {
+    sessionStorage.removeItem(accessTokenKey);
+    sessionStorage.removeItem(refreshTokenKey);
+    showLogin(error.message);
+  }
+}
+
+initializeApp();

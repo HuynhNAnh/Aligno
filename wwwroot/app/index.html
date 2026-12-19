@@ -63,6 +63,29 @@
     </main>
   </div>
   <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+  <div class="modal fade" id="login-modal" tabindex="-1" aria-labelledby="login-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content task-form" id="login-form">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow">ALIGNO API</span>
+            <h2 class="modal-title" id="login-modal-title">Đăng nhập không gian làm việc</h2>
+          </div>
+        </div>
+        <div class="modal-body">
+          <div class="alert alert-danger d-none" id="login-error" role="alert"></div>
+          <label class="form-label" for="login-email">Email</label>
+          <input class="form-control form-control-lg mb-3" id="login-email" type="email" autocomplete="username" placeholder="you@example.com" required>
+          <label class="form-label" for="login-password">Mật khẩu</label>
+          <input class="form-control form-control-lg" id="login-password" type="password" autocomplete="current-password" required>
+          <div class="form-hint"><i class="bi bi-info-circle"></i> Tài khoản demo: <strong>pm@aligno.vn</strong> / <strong>Aligno@123</strong></div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary px-4">Đăng nhập <i class="bi bi-arrow-right ms-1"></i></button>
+        </div>
+      </form>
+    </div>
+  </div>
   <div class="modal fade" id="task-modal" tabindex="-1" aria-labelledby="task-modal-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <form class="modal-content task-form" id="task-form">
