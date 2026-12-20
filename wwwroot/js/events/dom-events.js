@@ -2031,21 +2031,6 @@ export function wireDomEvents() {
   });
 
   // Sidebar controls
-  const sidebarToggle = document.getElementById("sidebar-toggle");
-  const setSidebarCollapsed = collapsed => {
-    document.getElementById("app-shell").classList.toggle("sidebar-collapsed", collapsed);
-    const label = collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên";
-    sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
-    sidebarToggle.setAttribute("aria-label", label);
-    sidebarToggle.title = label;
-  };
-  sidebarToggle.addEventListener("click", () => {
-    setSidebarCollapsed(!document.getElementById("app-shell").classList.contains("sidebar-collapsed"));
-  });
-  document.getElementById("sidebar-workspace-shortcut").addEventListener("click", () => {
-    setSidebarCollapsed(false);
-    document.getElementById("workspace-select").focus();
-  });
   document.getElementById("sidebar-projects-toggle").addEventListener("click", e => {
     const projects = document.getElementById("sidebar-projects");
     projects.hidden = !projects.hidden;
