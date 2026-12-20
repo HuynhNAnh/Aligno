@@ -2031,6 +2031,38 @@ export function wireDomEvents() {
   });
 
   // Sidebar controls
+  const SIDEBAR_COLLAPSE_KEY = "aligno_sidebar_collapsed_v1";
+  const sidebarToggle = document.getElementById("sidebar-toggle");
+  const setSidebarCollapsed = (collapsed, persist = true) => {
+    const shell = document.getElementById("app-shell");
+    shell.classList.toggle("sidebar-collapsed", collapsed);
+    if (sidebarToggle) {
+      const label = collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên";
+      sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+      sidebarToggle.setAttribute("aria-label", label);
+      sidebarToggle.title = label;
+    }
+    if (persist) {
+      try { localStorage.setItem(SIDEBAR_COLLAPSE_KEY, collapsed ? "1" : "0"); } catch {}
+    }
+  };
+  if (sidebarToggle) {
+    try {
+      if (localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "1") {
+        setSidebarCollapsed(true, false);
+      }
+    } catch {}
+    sidebarToggle.addEventListener("click", () => {
+      setSidebarCollapsed(!document.getElementById("app-shell").classList.contains("sidebar-collapsed"));
+    });
+  }
+  const wsShortcut = document.getElementById("sidebar-workspace-shortcut");
+  if (wsShortcut) {
+    wsShortcut.addEventListener("click", () => {
+      setSidebarCollapsed(false);
+      document.getElementById("workspace-select")?.focus();
+    });
+  }
   document.getElementById("sidebar-projects-toggle").addEventListener("click", e => {
     const projects = document.getElementById("sidebar-projects");
     projects.hidden = !projects.hidden;

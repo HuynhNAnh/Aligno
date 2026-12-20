@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="/css/site.css?v=20261219r" rel="stylesheet">
+  <link href="/css/site.css?v=20261220a" rel="stylesheet">
 </head>
 <body>
   <!-- Auth Overlay (Login / Register / Forgot Password — Real Account Flow) -->
@@ -120,13 +120,17 @@
   <!-- Main App Shell -->
   <div class="app-shell d-none" id="app-shell">
     <aside class="sidebar" id="sidebar">
-      <a class="brand" href="/" aria-label="Trang chủ Aligno">
-        <span class="brand-mark"><i class="bi bi-intersect"></i></span>
-        <span>aligno<span class="brand-period">.</span></span>
-      </a>
-      <button type="button" class="sidebar-close-mobile icon-button" id="sidebar-close-mobile" aria-label="Đóng thanh bên" aria-controls="sidebar"><i class="bi bi-x-lg"></i></button>
+      <div class="sidebar-header">
+        <a class="brand" href="/" aria-label="Trang chủ Aligno">
+          <span class="brand-mark"><i class="bi bi-intersect"></i></span>
+          <span>aligno<span class="brand-period">.</span></span>
+        </a>
+        <button type="button" class="sidebar-toggle icon-button" id="sidebar-toggle" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên" aria-controls="sidebar" aria-expanded="true"><i class="bi bi-list" aria-hidden="true"></i></button>
+        <button type="button" class="sidebar-close-mobile icon-button" id="sidebar-close-mobile" aria-label="Đóng thanh bên" aria-controls="sidebar"><i class="bi bi-x-lg"></i></button>
+      </div>
 
       <div class="workspace-switcher-wrap user-only-chrome">
+        <button type="button" class="sidebar-workspace-shortcut" id="sidebar-workspace-shortcut" aria-label="Chọn Team" title="Chọn Team / Workspace"><i class="bi bi-people"></i></button>
         <select id="workspace-select" class="form-select form-select-sm workspace-select" aria-label="Chọn Team / Workspace"></select>
         <button class="icon-button" id="btn-new-workspace" title="Tạo Team mới" aria-label="Tạo Team mới"><i class="bi bi-plus-lg"></i></button>
       </div>
@@ -626,8 +630,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
-  <script src="/js/core/api.js?v=20261219m"></script>
-  <script src="/js/core/realtime.js?v=20261219m"></script>
-  <script type="module" src="/js/main.js?v=20261219m"></script>
+  <script src="/js/core/api.js?v=20261220a"></script>
+  <script src="/js/core/realtime.js?v=20261220a"></script>
+  <script type="module" src="/js/main.js?v=20261220a"></script>
 </body>
 </html>
